@@ -90,11 +90,11 @@ catch (Exception ex)
 
 ## Documentation Provided
 
-1. **[TIMINGPIPEFLUSH_FIX.md](file:///Users/lmgorewit/Documents/Documents%20-%20Lisa%20M%20Gorewit-Decker%20MacBook%20Pro/lisagorewitdecker/BookingEngine/docs/TIMINGPIPEFLUSH_FIX.md)**
+1. **[TIMINGPIPEFLUSH_FIX.md](TIMINGPIPEFLUSH_FIX.md)**
    - Detailed technical explanation of the problem and solution
    - Code-level documentation with reasoning
 
-2. **[TIMINGPIPEFLUSH_VERIFICATION.md](file:///Users/lmgorewit/Documents/Documents%20-%20Lisa%20M%20Gorewit-Decker%20MacBook%20Pro/lisagorewitdecker/BookingEngine/docs/TIMINGPIPEFLUSH_VERIFICATION.md)**
+2. **[TIMINGPIPEFLUSH_VERIFICATION.md](TIMINGPIPEFLUSH_VERIFICATION.md)**
    - Step-by-step verification guide
    - Logs to expect when healthy
    - Troubleshooting scenarios

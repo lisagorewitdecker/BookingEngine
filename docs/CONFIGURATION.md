@@ -14,7 +14,7 @@ ASPNETCORE_LOGGING__LOGLEVEL__MICROSOFT=Warning
 
 #### Database Connection
 ```
-ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=booking_password;
+ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;
 ```
 
 #### Kubernetes-Specific
@@ -29,10 +29,10 @@ DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
 
 **Current Defaults** (in `k8s-deployment.yaml`):
 ```yaml
-postgres-user: "booking_user"
-postgres-password: "booking_password"
+postgres-user: "<DB_USER>"
+postgres-password: "<DB_PASSWORD>"
 postgres-db: "booking_engine"
-connection-string: "Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=booking_password;"
+connection-string: "Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;"
 ```
 
 ### Updating Secrets
@@ -40,10 +40,10 @@ connection-string: "Server=postgres-service;Port=5432;Database=booking_engine;Us
 ```bash
 # 1. Create new secret
 kubectl create secret generic booking-engine-db-secret \
-  --from-literal=postgres-user="new_user" \
-  --from-literal=postgres-password="new_password" \
+  --from-literal=postgres-user="<DB_USER>" \
+  --from-literal=postgres-password="<DB_PASSWORD>" \
   --from-literal=postgres-db="booking_engine" \
-  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=new_user;Password=new_password;" \
+  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;" \
   --namespace=booking-engine \
   --dry-run=client \
   -o yaml | kubectl apply -f -

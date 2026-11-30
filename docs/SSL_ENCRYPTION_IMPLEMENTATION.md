@@ -19,7 +19,7 @@ The BookingEngine API was configured to use HTTPS without explicit Kestrel confi
 
 ### 1. ✅ Enhanced Kestrel Configuration in Program.cs
 
-**File:** [src/BookingEngine.Api/Program.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Program.cs)
+**File:** [src/BookingEngine.Api/Program.cs](src/BookingEngine.Api/Program.cs)
 
 **What Changed:**
 - Added explicit `ConfigureKestrel()` with HTTPS defaults

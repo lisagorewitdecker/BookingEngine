@@ -52,8 +52,15 @@ kubectl create secret generic booking-engine-db-secret \
 kubectl rollout restart deployment/booking-engine -n booking-engine
 kubectl rollout restart statefulset/postgres -n booking-engine
 
-# 3. Verify
-kubectl get secret booking-engine-db-secret -n booking-engine -o yaml
+# 3. Verify (safe checks only)
+# WARNING: Do NOT run secret-revealing commands (e.g., `kubectl get secret ... -o yaml/json`)
+# in automated scripts, CI, or LLM/agent tool mode. Run verification manually and avoid printing secret values.
+
+# Confirm the secret exists (metadata only)
+kubectl get secret booking-engine-db-secret -n booking-engine
+
+# Confirm expected keys are present without printing values
+kubectl get secret booking-engine-db-secret -n booking-engine -o jsonpath='{.data}' | jq 'keys'
 ```
 
 ### Best Practices for Secrets

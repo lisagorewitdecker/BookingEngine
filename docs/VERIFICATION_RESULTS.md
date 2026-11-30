@@ -22,7 +22,7 @@ The BookingEngine outbox processing worker has been successfully rebuilt and res
 ### Verification Output:
 ```
 Dashboard:  https://localhost:17173/login?t=<REDACTED_TOKEN>
-Logs:       /Users/<redacted>/.aspire/logs/<redacted>.log
+Logs:       /Users/<user>/.aspire/logs/<log-file>.log
 
 Distributed application started. Press Ctrl+C to shut down.
 ```

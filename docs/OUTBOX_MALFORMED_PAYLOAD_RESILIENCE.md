@@ -76,7 +76,7 @@ public interface IOutboxBroadcaster
 }
 ```
 
-**File**: [SignalROutboxBroadcaster.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/SignalROutboxBroadcaster.cs)
+**File**: [SignalROutboxBroadcaster.cs](src/BookingEngine.Worker/SignalROutboxBroadcaster.cs)
 
 The implementation wraps the HubConnection:
 

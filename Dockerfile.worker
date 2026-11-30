@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+COPY ["BookingEngine.slnx", "BookingEngine.slnx"]
+COPY ["src/BookingEngine.Api/BookingEngine.Api.csproj", "src/BookingEngine.Api/"]
+COPY ["src/BookingEngine.ServiceDefaults/BookingEngine.ServiceDefaults.csproj", "src/BookingEngine.ServiceDefaults/"]
+COPY ["src/BookingEngine.Worker/BookingEngine.Worker.csproj", "src/BookingEngine.Worker/"]
+COPY ["src/BookingEngine.AppHost/BookingEngine.AppHost.csproj", "src/BookingEngine.AppHost/"]
+
+RUN dotnet restore "src/BookingEngine.Worker/BookingEngine.Worker.csproj"
+
+COPY . .
+WORKDIR "/src/src/BookingEngine.Worker"
+RUN dotnet publish "BookingEngine.Worker.csproj" -c Release -o /app/publish /p:UseAppHost=false /p:ExcludeApiAppsettingsFromWorkerPublish=true
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+WORKDIR /app
+
+COPY --from=build /app/publish .
+
+ENTRYPOINT ["dotnet", "BookingEngine.Worker.dll"]

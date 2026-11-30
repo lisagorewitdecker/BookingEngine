@@ -9,7 +9,9 @@ metadata:
   name: booking-engine-config
   namespace: booking-engine
 data:
-  ASPNETCORE_ENVIRONMENT: "Development"
+  # The API (ASPNETCORE_) and the worker (DOTNET_) read different variables; set both explicitly.
+  ASPNETCORE_ENVIRONMENT: "Production"
+  DOTNET_ENVIRONMENT: "Production"
   ASPNETCORE_URLS: "http://+:8080"
 ---
 apiVersion: v1
@@ -91,12 +93,66 @@ spec:
             command:
             - /bin/sh
             - -c
-            - pg_isready -U booking_user
+            - pg_isready -U booking_user -d booking_engine
           initialDelaySeconds: 30
           periodSeconds: 10
       volumes:
       - name: postgres-data
         emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: booking-engine
+spec:
+  selector:
+    app: booking-engine-redis
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-engine-redis
+  namespace: booking-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: booking-engine-redis
+  template:
+    metadata:
+      labels:
+        app: booking-engine-redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - name: redis
+          containerPort: 6379
+        resources:
+          requests:
+            memory: "32Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "250m"
+        livenessProbe:
+          tcpSocket:
+            port: redis
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: redis
+          initialDelaySeconds: 2
+          periodSeconds: 5
 ---
 apiVersion: v1
 kind: Service
@@ -145,7 +201,7 @@ spec:
         runAsUser: 1000
       containers:
       - name: booking-engine
-        image: booking-engine:latest
+        image: localhost:5000/booking-engine-api:prod-20261129-5
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -155,11 +211,37 @@ spec:
         - configMapRef:
             name: booking-engine-config
         env:
-        - name: ConnectionStrings__DefaultConnection
+        - name: ConnectionStrings__bookingdb
           valueFrom:
             secretKeyRef:
               name: booking-engine-db-secret
               key: connection-string
+        - name: InternalBroadcast__ApiKey
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: internal-broadcast-api-key
+        - name: ConnectionStrings__redis
+          value: "redis-service:6379,abortConnect=false"
+        # Outside Development the API only applies EF Core migrations when told to (no test data is seeded).
+        - name: Database__ApplyMigrationsOnStartup
+          value: "true"
+        # Strict JWT validation settings; the API refuses to start without them outside Development.
+        - name: Jwt__SigningKey
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: jwt-signing-key
+        - name: Jwt__Issuer
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: jwt-issuer
+        - name: Jwt__Audience
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: jwt-audience
         resources:
           requests:
             memory: "512Mi"
@@ -195,6 +277,49 @@ spec:
       volumes:
       - name: tmp
         emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-engine-worker
+  namespace: booking-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: booking-engine-worker
+  template:
+    metadata:
+      labels:
+        app: booking-engine-worker
+    spec:
+      containers:
+      - name: booking-engine-worker
+        image: localhost:5000/booking-engine-worker:prod-20261129-4
+        imagePullPolicy: Always
+        envFrom:
+        - configMapRef:
+            name: booking-engine-config
+        env:
+        - name: ConnectionStrings__bookingdb
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-db-secret
+              key: connection-string
+        - name: InternalBroadcast__ApiKey
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: internal-broadcast-api-key
+        - name: InternalBroadcast__BaseUrl
+          value: "http://booking-engine-service:80"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
 ---
 apiVersion: v1
 kind: ServiceAccount

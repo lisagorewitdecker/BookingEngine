@@ -22,7 +22,9 @@ RUN dotnet publish "BookingEngine.Api.csproj" -c Release -o /app/publish /p:UseA
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
+# Use the https:// Ubuntu apt mirrors: some networks block outbound port 80
+RUN find /etc/apt -type f \( -name '*.sources' -o -name '*.list' \) -exec sed -i 's|http://|https://|g' {} + \
+    && apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 

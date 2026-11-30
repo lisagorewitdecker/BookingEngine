@@ -4,7 +4,7 @@ A .NET 10 / .NET Aspire application featuring an API service, PostgreSQL persist
 
 ## Solution Structure
 
-- `src/BookingEngine.AppHost` — .NET Aspire orchestration host (`postgres`, `bookingdb`, `api`, and `worker`).
+- `src/BookingEngine.AppHost` — .NET Aspire orchestration host (`postgres`, `bookingdb`, `redis`, `api`, and `worker`).
 - `src/BookingEngine.Api` — ASP.NET Core API exposing booking endpoints (`POST /api/bookings`) and SignalR hub `/hubs/bookings`.
 - `src/BookingEngine.Worker` — Background worker polling `outbox_messages` in `bookingdb` and broadcasting updates.
 
@@ -14,3 +14,53 @@ From the repository root:
 
 ```bash
 dotnet run --project src/BookingEngine.AppHost
+```
+
+PostgreSQL stores its data in the named Docker volume `bookingengine-postgres-data`, so the `bookingdb` database survives PostgreSQL container recreation. To reset local development data, stop the AppHost and remove the volume with `docker volume rm bookingengine-postgres-data`.
+
+### Booking page (Development)
+
+Open `https://localhost:7046/booking/` with the development tenant and resource IDs from the API startup logs:
+
+```text
+https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid>&date=2026-11-28&slotMinutes=30&resourceName=Test%20Meeting%20Room
+```
+
+`date` is optional and defaults to today in the browser's local time zone. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required.
+
+For this Development-only setup, create a short-lived unsigned JWT in the browser console and append it as a URL fragment. Replace the tenant ID with the same value used in the page URL:
+
+```javascript
+const encode = value => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+const token = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: "local-dev", tenant_id: "<tenant-guid>", exp: Math.floor(Date.now() / 1000) + 600 })}.`;
+const page = new URL("https://localhost:7046/booking/");
+page.search = "?tenantId=<tenant-guid>&resourceId=<resource-guid>";
+page.hash = `access_token=${encodeURIComponent(token)}`;
+window.location.href = page.toString();
+```
+
+The page stores the token in `sessionStorage` and immediately removes the fragment from the address bar.
+
+Unsigned tokens are accepted only when the API runs in the `Development` environment **and** `Auth:AllowUnsignedDevTokens` is `true`. The AppHost (run mode only) and the API's `launchSettings.json` profiles set `Auth__AllowUnsignedDevTokens=true`; nothing else does. In that mode signature, issuer, audience and expiry are not checked, so it is not a real sign-in.
+
+In every other case the API validates tokens strictly (HMAC-SHA256 signature, issuer, audience, expiry with 30 seconds of clock skew) and refuses to start unless these settings are present:
+
+| Setting | Environment variable | Notes |
+| --- | --- | --- |
+| `Jwt:SigningKey` | `Jwt__SigningKey` | At least 32 bytes; keep it in a secret store |
+| `Jwt:Issuer` | `Jwt__Issuer` | Must match the token's `iss` |
+| `Jwt:Audience` | `Jwt__Audience` | Must match the token's `aud` |
+
+Setting `Auth:AllowUnsignedDevTokens=true` outside `Development` also stops the API at startup. `/api/bookings` and `/api/availability/slots` stay anonymous (tenant header only); the token protects `/hubs/bookings`.
+
+EF Core migrations run at startup in `Development` (where test data is also seeded). Elsewhere they run only when `Database:ApplyMigrationsOnStartup` is `true`, and no test data is seeded. `k8s-deployment.yaml` runs the API as `Production` with that setting on and reads the three JWT settings from the `booking-engine-secrets` Secret (`jwt-signing-key`, `jwt-issuer`, `jwt-audience`); `deploy.sh` stops if any of them is missing.
+
+Before starting Aspire, configure the shared internal broadcast key as an AppHost user secret. If you previously used `Parameters:internal-broadcast-key`, set the value under the new parameter name because Aspire no longer reads the old key:
+
+```bash
+dotnet user-secrets set "Parameters:internal-broadcast-api-key" "<shared-secret>" --project src/BookingEngine.AppHost
+```
+
+Aspire passes this secret to both the API and worker. The worker uses `https+http://api` service discovery by default; when running it outside Aspire, set `InternalBroadcast__BaseUrl` to the absolute HTTP or HTTPS API URL. Configure the same `InternalBroadcast__ApiKey` value on the API and worker.
+
+Aspire also provides a Redis resource to the API for the SignalR backplane. Standalone API deployments can leave Redis unconfigured to use the in-process SignalR manager, or set `ConnectionStrings__redis` to a Redis connection string. Kubernetes uses the in-namespace `redis-service` for local development; secure and operate Redis as a managed service before using this setup in production. The backplane relays events across API replicas, but Redis Pub/Sub does not retain events for disconnected clients. The nginx ingress uses cookie affinity for SignalR negotiation and transport requests; configure equivalent affinity when using another ingress or load balancer.

@@ -200,8 +200,13 @@ kubectl describe deployment/booking-engine -n booking-engine
 # Remove deployment (keeps namespace and data)
 ./undeploy.sh
 
-# Delete entire namespace (removes all data)
-kubectl delete namespace booking-engine
+# DANGEROUS: permanently removes the entire namespace and all in-namespace resources.
+# Preview what exists first (safe/read-only):
+kubectl get all -n booking-engine
+
+# Required manual confirmation gate (human must type exactly DELETE_BOOKING_ENGINE_NAMESPACE)
+export CONFIRM_NAMESPACE_DELETE=
+[ "$CONFIRM_NAMESPACE_DELETE" = "DELETE_BOOKING_ENGINE_NAMESPACE" ] && kubectl delete namespace booking-engine || echo "Deletion aborted: confirmation token not set."
 ```
 
 ### Next Steps

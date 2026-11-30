@@ -49,7 +49,7 @@ builder.WebHost.ConfigureKestrel(kestrelOptions =>
 
 ### 2. ✅ Updated AppHost Configuration
 
-**File:** [src/BookingEngine.AppHost/AppHost.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.AppHost/AppHost.cs)
+**File:** [src/BookingEngine.AppHost/AppHost.cs](src/BookingEngine.AppHost/AppHost.cs)
 
 **What Changed:**
 - Added explicit `ASPNETCORE_URLS` environment variable set to `https://localhost:7046`

@@ -419,9 +419,10 @@ kubectl exec -it -n booking-engine <pod-name> -- \
   psql -h postgres-service -U booking_user -d booking_engine -c "SELECT 1;"
 ```
 
-2. Verify connection string in secret:
+2. Verify secret exists and expected key is present (without printing secret values):
 ```bash
-kubectl get secret booking-engine-db-secret -n booking-engine -o yaml
+kubectl get secret booking-engine-db-secret -n booking-engine -o name
+kubectl get secret booking-engine-db-secret -n booking-engine -o jsonpath='{range $k, $v := .data}{$k}{"\n"}{end}'
 ```
 
 3. Check PostgreSQL logs:

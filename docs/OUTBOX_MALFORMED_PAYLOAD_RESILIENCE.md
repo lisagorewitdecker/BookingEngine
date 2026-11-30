@@ -15,7 +15,7 @@ The `OutboxProcessorWorker` polls the `outbox_messages` table for unprocessed ev
 
 ### 1. JSON Validation & Error Handling
 
-**File**: [OutboxProcessorWorker.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs)
+**File**: [OutboxProcessorWorker.cs](src/BookingEngine.Worker/OutboxProcessorWorker.cs)
 
 The `ProcessBatchAsync` method now wraps JSON parsing in a try-catch block:
 
@@ -65,7 +65,7 @@ catch (Exception ex)
 
 ### 2. Testability via IOutboxBroadcaster Interface
 
-**File**: [IOutboxBroadcaster.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/IOutboxBroadcaster.cs)
+**File**: [IOutboxBroadcaster.cs](src/BookingEngine.Worker/IOutboxBroadcaster.cs)
 
 A new interface abstracts the SignalR broadcast mechanism for easier testing:
 

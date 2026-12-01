@@ -703,7 +703,7 @@ WHERE id = '[message_id]'::uuid;
 ## Support Resources
 
 - **Aspire Dashboard:** https://localhost:17173
-- **API Swagger:** https://localhost:7046/swagger
+- **OpenAPI document (Development only):** https://localhost:7046/openapi/v1.json
 - **SignalR Testing:** https://localhost:7046/hubs/bookings
 - **Database Query:** `psql -h 127.0.0.1 -p {PORT} -d bookingdb`
 

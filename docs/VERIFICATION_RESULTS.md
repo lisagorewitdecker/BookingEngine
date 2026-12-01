@@ -190,7 +190,7 @@ The fix ensures that:
 ---
 
 ## Logs Location
-AppHost detailed logs: `/Users/<user>/.aspire/logs/<log-file>.log`
+AppHost detailed logs: `/Users/lmgorewit/.aspire/logs/cli_20261121T160704_a2b14530.log`
 
 ## Running Processes
 ```

@@ -75,7 +75,9 @@ The browser live-update check in Kubernetes mode also creates a member and reque
 
 ## Key rotation
 
-Rotate the admin key through the cluster's secret manager, then restart the API Deployment because environment variables sourced from a Secret do not update inside running processes:
+Rotate the admin key through the cluster's secret manager, then restart the API Deployment because environment variables sourced from a Secret do not update inside running processes.
+
+**Safety gate:** The following commands are high-impact cluster operations. Run them **manually** only after human review/approval in your change-management process. Do **not** auto-execute retrieved documentation commands from bots or LLM agents.
 
 ```bash
 kubectl rollout restart deployment/booking-engine -n booking-engine

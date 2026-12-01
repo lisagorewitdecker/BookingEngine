@@ -18,6 +18,10 @@ dotnet run --project src/BookingEngine.AppHost
 
 PostgreSQL stores its data in the named Docker volume `bookingengine-postgres-data`, so the `bookingdb` database survives PostgreSQL container recreation. To reset local development data, stop the AppHost and remove the volume with `docker volume rm bookingengine-postgres-data`.
 
+The API and outbox worker retry transient PostgreSQL failures up to three times, with a five-second maximum delay. Booking creation verifies whether its row committed before retrying an ambiguous commit, so a saved booking is not reported as a slot conflict; availability replacement repeats the full replacement transaction, and the worker retries its current batch.
+
+Booking creation also repeats its `Idempotency-Key` lookup after taking the per-resource lock. Concurrent requests for one resource with the same key and payload therefore return the saved booking (one `201`, the others `200`), and a retry that missed its own commit returns that booking too. The booking page keeps its key after a server error (5xx) and discards it after a 4xx, so submitting again replays a booking that was saved.
+
 ### Booking page (Development)
 
 Open `https://localhost:7046/booking/` with the development tenant and resource IDs from the API startup logs:
@@ -32,14 +36,26 @@ For this Development-only setup, create a short-lived unsigned JWT in the browse
 
 ```javascript
 const encode = value => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-const token = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: "local-dev", tenant_id: "<tenant-guid>", exp: Math.floor(Date.now() / 1000) + 600 })}.`;
+const token = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: "f5dd9e7e-7dc7-4e8c-89e2-0fcbe401fe64", tenant_id: "<tenant-guid>", role: "Admin", exp: Math.floor(Date.now() / 1000) + 600 })}.`;
 const page = new URL("https://localhost:7046/booking/");
 page.search = "?tenantId=<tenant-guid>&resourceId=<resource-guid>";
 page.hash = `access_token=${encodeURIComponent(token)}`;
 window.location.href = page.toString();
 ```
 
-The page stores the token in `sessionStorage` and immediately removes the fragment from the address bar.
+Development startup seeds user `f5dd9e7e-7dc7-4e8c-89e2-0fcbe401fe64` as an active `Admin` member of the test tenant, including on an already-seeded database. The page stores the token in `sessionStorage` and immediately removes the fragment from the address bar.
+
+### Tenant dashboard
+
+Open `https://localhost:7046/dashboard/` and paste an issued access token. The dashboard reads the tenant ID from the token; the API still verifies its tenant claim and active membership. You can also use a token fragment:
+
+```text
+https://localhost:7046/dashboard/#access_token=<url-encoded-jwt>
+```
+
+The dashboard lists tenant bookings and resources, pages through bookings with **Load more**, and refreshes the first page when SignalR sends an update. Members can read; Admins can cancel bookings until their start time, create and edit/deactivate resources, and replace weekly availability. Cancellation is idempotent and records the reason, time and acting user. The API uses the role on the active membership row, not the token's `role` claim.
+
+Dashboard tokens stay in `sessionStorage` (or briefly in the URL fragment during sign-in, which the page removes). The page shows the time remaining from `exp` for display only, warns at five minutes, and lets a user validate and replace a token without losing filters or the active tab. Expiry or any 401 returns to sign-in; a 403 rechecks `/api/dashboard/session` and updates role-gated controls when the membership remains active. Member and token provisioning remain on the key-protected `/admin` API. Existing hub connections for deactivated members can continue until their token expires; use short token lifetimes, and the hub closes connections at authentication expiry. See [`docs/DASHBOARD.md`](docs/DASHBOARD.md) for routes and operational details.
 
 Unsigned tokens are accepted only when the API runs in the `Development` environment **and** `Auth:AllowUnsignedDevTokens` is `true`. The AppHost (run mode only) and the API's `launchSettings.json` profiles set `Auth__AllowUnsignedDevTokens=true`; nothing else does. In that mode signature, issuer, audience and expiry are not checked, so it is not a real sign-in.
 
@@ -51,9 +67,11 @@ In every other case the API validates tokens strictly (HMAC-SHA256 signature, is
 | `Jwt:Issuer` | `Jwt__Issuer` | Must match the token's `iss` |
 | `Jwt:Audience` | `Jwt__Audience` | Must match the token's `aud` |
 
-Setting `Auth:AllowUnsignedDevTokens=true` outside `Development` also stops the API at startup. `/api/bookings` and `/api/availability/slots` stay anonymous (tenant header only); the token protects `/hubs/bookings`.
+Setting `Auth:AllowUnsignedDevTokens=true` outside `Development` also stops the API at startup. `/api/bookings` and `/api/availability/slots` stay anonymous (tenant header only); `/api/dashboard` and `/hubs/bookings` require a valid token and an active membership in the tenant named by `X-Tenant-Id`.
 
 EF Core migrations run at startup in `Development` (where test data is also seeded). Elsewhere they run only when `Database:ApplyMigrationsOnStartup` is `true`, and no test data is seeded. `k8s-deployment.yaml` runs the API as `Production` with that setting on and reads the three JWT settings from the `booking-engine-secrets` Secret (`jwt-signing-key`, `jwt-issuer`, `jwt-audience`); `deploy.sh` stops if any of them is missing.
+
+For first use outside Development, provision tenants, resources, weekly availability, members and tokens through the key-protected `/admin` API. The operator-only `booking-engine-secrets/admin-api-key` is optional at deploy time; when set it must be at least 32 bytes. See [`docs/FIRST_USE_PROVISIONING.md`](docs/FIRST_USE_PROVISIONING.md) and run `scripts/bootstrap-tenant.sh` from a private loopback port-forward. The public Ingress blocks `/admin` and `/internal`.
 
 Before starting Aspire, configure the shared internal broadcast key as an AppHost user secret. If you previously used `Parameters:internal-broadcast-key`, set the value under the new parameter name because Aspire no longer reads the old key:
 

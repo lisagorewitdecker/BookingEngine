@@ -389,6 +389,6 @@ wss://api.example.com/hubs/bookings?access_token=eyJhbGc...
 ## References
 
 - [SignalR Authentication & Authorization](https://learn.microsoft.com/en-us/aspnet/core/signalr/authn-and-authz)
-- [JWT Bearer Authentication in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/jwt-bearer)
+- [JWT Bearer Authentication in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication)
 - [SignalR Security Considerations](https://learn.microsoft.com/en-us/aspnet/core/signalr/security)
 - [Multi-Tenant Applications with SignalR](https://learn.microsoft.com/en-us/aspnet/core/signalr/groups#scalability)

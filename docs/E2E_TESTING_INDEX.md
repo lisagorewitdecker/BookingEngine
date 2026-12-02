@@ -210,7 +210,7 @@ curl -X POST "https://localhost:7046/api/bookings" \
 | **SignalR Hub** | ws://localhost:7046/hubs/bookings | WebSocket | 7046 |
 | **Aspire Dashboard** | https://localhost:17173 | HTTPS | 17173 |
 | **PostgreSQL** | localhost:DOCKER_PORT | TCP | Variable |
-| **API Swagger** | https://localhost:7046/swagger | HTTPS | 7046 |
+| **OpenAPI document (Development only)** | https://localhost:7046/openapi/v1.json | HTTPS | 7046 |
 
 ---
 
@@ -377,7 +377,7 @@ For more queries, see **TROUBLESHOOTING_E2E_FLOW.md**
 
 ### URLs
 - **Aspire Dashboard:** https://localhost:17173
-- **API Swagger:** https://localhost:7046/swagger
+- **OpenAPI document (Development only):** https://localhost:7046/openapi/v1.json
 - **Source Code:** `/src/BookingEngine.Api`, `/src/BookingEngine.Worker`
 
 ---

@@ -236,7 +236,7 @@ ON "outbox_messages"("occurred_at_utc");
 
 ### Log Locations:
 - **Aspire Dashboard:** https://localhost:17173
-- **Structured Logs:** /Users/lmgorewit/.aspire/logs/cli_20261121T160704_a2b14530.log
+- **Structured Logs:** `~/.aspire/logs/cli_*.log`
 - **Worker Resource Logs:** Available via dashboard `/structuredlogs/resource/worker`
 
 ### Expected Log Messages:

@@ -262,7 +262,7 @@ If issues occur:
 - Alert on database connection failures
 
 ### Logging
-- Application logs: `/Users/lmgorewit/.aspire/logs/cli_*.log`
+- Application logs: `~/.aspire/logs/cli_*.log`
 - Structured logs: Aspire Dashboard
 - Database: Query logs for performance monitoring
 

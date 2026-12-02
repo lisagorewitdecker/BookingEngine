@@ -10,9 +10,8 @@ public enum BookingStatus
 
 public sealed class Booking : AggregateRoot, ITenantEntity
 {
-    private static readonly TimeSpan MinimumLeadTime = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan MaximumAdvanceHorizon = TimeSpan.FromDays(90);
-    private static readonly TimeSpan MinimumCancellationNotice = TimeSpan.FromHours(2);
+    public static readonly TimeSpan MinimumLeadTime = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MaximumAdvanceHorizon = TimeSpan.FromDays(90);
 
     private Booking() { } // Required by EF Core
 
@@ -25,6 +24,8 @@ public sealed class Booking : AggregateRoot, ITenantEntity
     public DateTime EndUtc { get; private set; }
     public BookingStatus Status { get; private set; }
     public string? CancellationReason { get; private set; }
+    public DateTime? CancelledAtUtc { get; private set; }
+    public Guid? CancelledByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
     public static Booking Create(
@@ -94,18 +95,24 @@ public sealed class Booking : AggregateRoot, ITenantEntity
             ResourceId: ResourceId));
     }
 
-    public void Cancel(string reason, DateTime utcNow)
+    public bool Cancel(string reason, Guid cancelledByUserId, DateTime utcNow)
     {
-        if (Status is BookingStatus.Cancelled or BookingStatus.Completed)
-            throw new DomainException("booking.terminal_state", $"Cannot cancel a booking that is already '{Status}'.");
-
-        if (Status == BookingStatus.Confirmed && StartUtc - utcNow < MinimumCancellationNotice)
-            throw new DomainException("booking.cancellation_window_closed", "Confirmed bookings must be cancelled at least 2 hours before start time.");
-
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
+        if (Status == BookingStatus.Cancelled)
+            return false;
+
+        if (Status == BookingStatus.Completed)
+            throw new DomainException("booking.terminal_state", $"Cannot cancel a booking that is already '{Status}'.");
+
+        if (StartUtc <= utcNow)
+            throw new DomainException("booking.cancellation_window_closed", "Bookings cannot be cancelled after they have started.");
+
+        var normalizedReason = reason.Trim();
         Status = BookingStatus.Cancelled;
-        CancellationReason = reason.Trim();
+        CancellationReason = normalizedReason;
+        CancelledAtUtc = utcNow;
+        CancelledByUserId = cancelledByUserId;
 
         RaiseDomainEvent(new BookingCancelledEvent(
             EventId: Guid.NewGuid(),
@@ -113,6 +120,11 @@ public sealed class Booking : AggregateRoot, ITenantEntity
             BookingId: Id,
             TenantId: TenantId,
             ResourceId: ResourceId,
-            Reason: CancellationReason));
+            StartUtc: StartUtc,
+            EndUtc: EndUtc,
+            Reason: normalizedReason,
+            CancelledByUserId: cancelledByUserId));
+
+        return true;
     }
 }

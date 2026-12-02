@@ -12,14 +12,27 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
 {
     private const string ConnectionStringEnvVar = "ConnectionStrings__bookingdb";
 
+    public const string JwtIssuer = "booking-engine-integration-tests";
+    public const string JwtAudience = "booking-engine-integration-test-client";
+    public const string JwtSigningSecret = "integration-tests-only-signing-key-with-32-bytes";
+
+#pragma warning disable CS0618
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
         .WithImage("postgres:17-alpine")
         .WithDatabase("bookingdb")
         .WithUsername("postgres")
         .WithPassword("postgres")
         .Build();
+#pragma warning restore CS0618
 
     public string ConnectionString => _postgres.GetConnectionString();
+    public TransientCommitFaultInjector TransactionFaults { get; } = new();
+    public CommitVerificationFaultInjector CommitVerificationFaults { get; }
+
+    public BookingEngineWebAppFactory()
+    {
+        CommitVerificationFaults = new CommitVerificationFaultInjector(TransactionFaults);
+    }
 
     public async Task InitializeAsync()
     {
@@ -41,6 +54,10 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
             // Drop any existing schema and recreate it
             await dbContext.Database.EnsureDeletedAsync();
             await dbContext.Database.EnsureCreatedAsync();
+
+            // EnsureCreated builds the schema from the model, which cannot express the exclusion constraint
+            await dbContext.Database.ExecuteSqlRawAsync(BookingOverlapConstraint.CreateExtensionSql);
+            await dbContext.Database.ExecuteSqlRawAsync(BookingOverlapConstraint.AddConstraintSql);
             
             // Verify tables exist
             await dbContext.AvailabilitySchedules.CountAsync();
@@ -55,6 +72,12 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
     {
         builder.UseEnvironment("Testing");
 
+        // Outside Development the API refuses to start without strict JWT validation settings
+        builder.UseSetting("Jwt:SigningKey", JwtSigningSecret);
+        builder.UseSetting("Jwt:Issuer", JwtIssuer);
+        builder.UseSetting("Jwt:Audience", JwtAudience);
+        builder.UseSetting("Admin:ApiKey", "integration-tests-admin-key-with-at-least-32-bytes");
+
         if (_postgres.State == DotNet.Testcontainers.Containers.TestcontainersStates.Running)
         {
             builder.UseSetting("ConnectionStrings:bookingdb", ConnectionString);
@@ -63,9 +86,12 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
         // For testing, disable DbContext pooling to ensure ITenantContext is fresh per scope
         builder.ConfigureServices(services =>
         {
+            services.AddSingleton(TransactionFaults);
+            services.AddSingleton(CommitVerificationFaults);
+
             // Remove any existing DbContext registration (Aspire may have registered it)
             var dbContextDescriptors = services
-                .Where(d => d.ServiceType == typeof(AppDbContext) || d.ServiceType.Name.Contains("DbContextFactory"))
+                .Where(d => d.ServiceType == typeof(AppDbContext))
                 .ToList();
             
             foreach (var descriptor in dbContextDescriptors)
@@ -77,8 +103,11 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
             services.AddDbContext<AppDbContext>((serviceProvider, options) =>
             {
                 options
-                    .UseNpgsql(ConnectionString)
-                    .UseSnakeCaseNamingConvention();
+                    .UseNpgsqlWithBookingEngineRetries(ConnectionString)
+                    .UseSnakeCaseNamingConvention()
+                    .AddInterceptors(
+                        serviceProvider.GetRequiredService<TransientCommitFaultInjector>(),
+                        serviceProvider.GetRequiredService<CommitVerificationFaultInjector>());
             }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
         });
     }

@@ -16,7 +16,7 @@ dotnet run --project src/BookingEngine.AppHost
 
 The system will start and display:
 ```
-Dashboard:  https://localhost:17173/login?t=...
+Dashboard:  use the sign-in URL printed by the AppHost (session token omitted)
 Press CTRL+C to stop the AppHost and exit.
 ```
 
@@ -53,7 +53,7 @@ dotnet test tests/BookingEngine.IntegrationTests/ \
 
 ### 4. Worker Logs (look for clean startup)
 ```bash
-tail -50 /Users/lmgorewit/.aspire/logs/cli_*.log | grep -i "worker\|Running"
+tail -50 ~/.aspire/logs/cli_*.log | grep -i "worker\|Running"
 # Expected: Resource worker changed state: Running
 # Expected: NO "NpgsqlRetryingExecutionStrategy" errors
 ```
@@ -154,7 +154,7 @@ dotnet test tests/BookingEngine.IntegrationTests/ -v quiet
 
 ### API not responding?
 - Check port: `curl -k https://localhost:7046/health`
-- Check logs: `tail -20 /Users/lmgorewit/.aspire/logs/cli_*.log`
+- Check logs: `tail -20 ~/.aspire/logs/cli_*.log`
 
 ### Worker not processing messages?
 - Verify running: `ps aux | grep BookingEngine.Worker`

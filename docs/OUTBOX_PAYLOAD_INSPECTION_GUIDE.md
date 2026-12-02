@@ -32,8 +32,8 @@ LIMIT 1;
   "eventId": "550e8400-e29b-41d4-a716-446655440000",
   "occurredAtUtc": "2026-11-22T15:42:45.376Z",
   "bookingId": "660f9400-e29b-41d4-a716-446655440001",
-  "tenantId": "770g0400-e29b-41d4-a716-446655440002",
-  "resourceId": "880h1400-e29b-41d4-a716-446655440003",
+  "tenantId": "770e0400-e29b-41d4-a716-446655440002",
+  "resourceId": "880e1400-e29b-41d4-a716-446655440003",
   "customerEmail": "user@example.com",
   "startUtc": "2026-11-23T10:00:00Z",
   "endUtc": "2026-11-23T11:00:00Z"

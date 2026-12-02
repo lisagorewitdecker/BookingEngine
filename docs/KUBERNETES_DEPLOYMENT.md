@@ -2,21 +2,22 @@
 
 ## Overview
 
-This guide covers deploying the BookingEngine application to a Kubernetes cluster in a Development environment.
+This guide covers local `docker-desktop` iteration and preparation for a real Kubernetes cluster. The checked-in manifest runs the API and worker with the `Production` environment, uses an out-of-band database Secret and a PVC, but backups, secret-manager integration, ingress, and metrics configuration still need hardening before a real production deployment.
 
 ## Prerequisites
 
-- Kubernetes cluster (1.24+) with kubectl configured
+- Kubernetes cluster (1.24+) with kubectl configured; a single-node `docker-desktop` cluster is sufficient for local iteration, while multiple nodes are recommended for availability
 - Docker registry (local or remote)
 - kubectl CLI installed and configured
-- At least 2 worker nodes with 1Gi memory available
+- Sufficient CPU and memory for the API, worker, Redis, and PostgreSQL workloads
 
 ## Files Generated
 
 - **Dockerfile**: Multi-stage Docker image for BookingEngine API
 - **Dockerfile.worker**: Multi-stage Docker image for the outbox worker
-- **k8s-deployment.yaml**: Core Kubernetes resources (Namespace, ConfigMap, database Secret, PostgreSQL StatefulSet, Redis Service/Deployment, and API/worker Deployments)
-- **k8s-ingress-hpa.yaml**: Ingress, Pod Disruption Budget, and Horizontal Pod Autoscaler
+- **.dockerignore**: Excludes build output, local secrets, and files not needed by either image
+- **k8s-deployment.yaml**: Core Kubernetes resources (Namespace, ConfigMap, PostgreSQL and Redis StatefulSets/PVC templates, Redis Service, and API/worker Deployments); database Secrets are provisioned out of band
+- **k8s-ingress-hpa.yaml**: Ingress, selector-less blocked Service for `/admin` and `/internal`, Pod Disruption Budget, and Horizontal Pod Autoscaler
 - **deploy.sh**: Automated deployment script
 - **undeploy.sh**: Cleanup script
 
@@ -72,27 +73,37 @@ The `booking-engine-worker` Deployment runs one replica and sends broadcasts to 
 
 ### Quick Deploy (Automated)
 
-Provision the shared broadcast key outside the repository before running the deployment script. For example, after creating the namespace:
+Provision the required shared application keys outside the repository before running the deployment script. Add the optional `admin-api-key` when first-use provisioning is needed; it must contain at least 32 bytes. For example, after creating the namespace:
 
 ```bash
 kubectl create namespace booking-engine --dry-run=client -o yaml | kubectl apply -f -
 kubectl create secret generic booking-engine-secrets \
   --namespace=booking-engine \
-  --from-literal=internal-broadcast-api-key='<strong-random-key>'
+  --from-literal=internal-broadcast-api-key='<strong-random-key>' \
+  --from-literal=jwt-signing-key='<at-least-32-random-bytes>' \
+  --from-literal=jwt-issuer='<your-issuer>' \
+  --from-literal=jwt-audience='<your-audience>' \
+  --from-literal=admin-api-key='<optional-32+-byte-random-key>'
 ```
 
-The script checks that `booking-engine-secrets` exists before building or pushing images. Use your cluster's approved secret manager or external-secrets integration in shared and production environments rather than putting the key in this file or a checked-in manifest.
+Before running `deploy.sh`, provision both Secrets: `booking-engine-secrets` with the four required application keys and, if enabling `/admin`, `admin-api-key`; and `booking-engine-db-secret` with `connection-string`, `postgres-user`, `postgres-password`, and `postgres-db` (see the PostgreSQL Secret instructions below). The script checks the required keys before building or pushing images and warns, without failing, when the optional admin key is absent. Without it, every `/admin` request returns 401; a configured key under 32 bytes prevents API startup. Use your cluster's approved secret manager or external-secrets integration in shared and production environments rather than putting secret values in this file or a checked-in manifest.
+
+If the cluster still has the old `emptyDir` PostgreSQL StatefulSet, the script stops before building images because `volumeClaimTemplates` is immutable. Follow the one-time recreation instructions under Database Configuration; the old `emptyDir` data is lost when that StatefulSet is removed.
 
 ```bash
 # Make script executable
 chmod +x deploy.sh
 
-# Deploy with default settings (uses localhost:5000 registry)
-./deploy.sh
+# Deploy with a unique, versioned tag (default registry: localhost:5000)
+./deploy.sh prod-20261130-1
 
 # Deploy with custom registry
-DOCKER_REGISTRY=myregistry.azurecr.io ./deploy.sh v1.0.0
+DOCKER_REGISTRY=myregistry.azurecr.io ./deploy.sh prod-20261130-1
 ```
+
+`deploy.sh` builds and pushes `booking-engine-api` and `booking-engine-worker` with the requested versioned tag (and also publishes a `latest` convenience tag). Before applying the core manifest, it renders both Deployment image fields to the requested registry and tag, so it does not first roll out the manifest's older pinned tags. The tag argument is required: `./deploy.sh` without one prints its usage and exits before touching the cluster. Use a new tag for each release; pods are not restarted when the tag is unchanged. The `.dockerignore` excludes host `bin/` and `obj/` output, local secret/environment/runtime files, logs, and docs/tests/scripts from the build context.
+
+On local `docker-desktop`, the cluster pulls from the `localhost:5000` registry running on the same machine. The nodes of a real cluster cannot reach that address, so set `DOCKER_REGISTRY` to a registry they can pull from and configure pull credentials for it.
 
 ### Manual Deployment Steps
 
@@ -102,26 +113,52 @@ DOCKER_REGISTRY=myregistry.azurecr.io ./deploy.sh v1.0.0
 kubectl create namespace booking-engine --dry-run=client -o yaml | kubectl apply -f -
 kubectl create secret generic booking-engine-secrets \
   --namespace=booking-engine \
-  --from-literal=internal-broadcast-api-key='<strong-random-key>'
+  --from-literal=internal-broadcast-api-key='<strong-random-key>' \
+  --from-literal=jwt-signing-key='<at-least-32-random-bytes>' \
+  --from-literal=jwt-issuer='<your-issuer>' \
+  --from-literal=jwt-audience='<your-audience>'
 ```
 
-#### 2. Build and push both images
+#### 2. Provision the PostgreSQL Secret
+
+`booking-engine-db-secret` is no longer defined in the checked-in manifest. Provision it before deployment with the four required keys; use an approved secret manager instead of literals for shared or real clusters.
 
 ```bash
-docker build -f Dockerfile -t myregistry.example/booking-engine-api:latest .
-docker build -f Dockerfile.worker -t myregistry.example/booking-engine-worker:latest .
-docker push myregistry.example/booking-engine-api:latest
-docker push myregistry.example/booking-engine-worker:latest
+DB_PASSWORD="$(openssl rand -hex 24)"
+kubectl create secret generic booking-engine-db-secret \
+  --namespace=booking-engine \
+  --from-literal=postgres-user=booking_user \
+  --from-literal=postgres-password="${DB_PASSWORD}" \
+  --from-literal=postgres-db=booking_engine \
+  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=${DB_PASSWORD};" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset DB_PASSWORD
 ```
 
-#### 3. Set image references and apply the manifests
+The previous sample password `booking_password` remains in git history; never reuse it on a real cluster. Applying the new manifest does not delete a Secret already present in the cluster. `deploy.sh` checks for this Secret and all four keys before building or pushing images.
 
-Update the two Deployment image references in `k8s-deployment.yaml` to match the pushed images, then apply both manifests:
+#### 3. Build and push both images
+
+```bash
+TAG=prod-20261130-1
+REGISTRY=myregistry.example
+docker build -f Dockerfile -t "$REGISTRY/booking-engine-api:$TAG" -t "$REGISTRY/booking-engine-api:latest" .
+docker build -f Dockerfile.worker -t "$REGISTRY/booking-engine-worker:$TAG" -t "$REGISTRY/booking-engine-worker:latest" .
+docker push "$REGISTRY/booking-engine-api:$TAG"
+docker push "$REGISTRY/booking-engine-api:latest"
+docker push "$REGISTRY/booking-engine-worker:$TAG"
+docker push "$REGISTRY/booking-engine-worker:latest"
+```
+
+#### 4. Set image references and apply the manifests
+
+For a manual rollout, update both Deployment image references in `k8s-deployment.yaml` to the exact pushed versioned tags, then apply both manifests. The recommended `deploy.sh` flow renders these image references for you:
 
 ```bash
 kubectl apply -f k8s-deployment.yaml
 kubectl apply -f k8s-ingress-hpa.yaml
-kubectl rollout status deployment/booking-engine-redis -n booking-engine --timeout=5m
+kubectl rollout status statefulset/postgres -n booking-engine --timeout=5m
+kubectl rollout status statefulset/booking-engine-redis -n booking-engine --timeout=5m
 kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
 kubectl rollout status deployment/booking-engine-worker -n booking-engine --timeout=5m
 ```
@@ -131,7 +168,8 @@ kubectl rollout status deployment/booking-engine-worker -n booking-engine --time
 ### Environment Variables
 
 **ConfigMap** (`booking-engine-config`):
-- `ASPNETCORE_ENVIRONMENT`: Development
+- `ASPNETCORE_ENVIRONMENT`: Production
+- `DOTNET_ENVIRONMENT`: Production
 - `ASPNETCORE_URLS`: http://+:8080
 
 **Secret** (`booking-engine-db-secret`):
@@ -140,29 +178,27 @@ kubectl rollout status deployment/booking-engine-worker -n booking-engine --time
 - `postgres-user`: Database username
 - `postgres-db`: Database name
 
+Provision this Secret out of band before deployment; `deploy.sh` verifies all four keys before it builds images. The PostgreSQL container reads `POSTGRES_PASSWORD` only when initializing an empty data directory. Changing the Secret alone does not rotate the password of an initialized database; use the rotation procedure in `docs/CONFIGURATION.md`.
+
 Both API and worker receive the database connection as `ConnectionStrings__bookingdb`.
 
 ### SignalR Redis Backplane
 
-The API reads `ConnectionStrings:redis` and configures the SignalR Redis backplane with the `BookingEngine` channel prefix. The checked-in development manifest runs a single `redis:7-alpine` pod behind `redis-service` and injects `ConnectionStrings__redis=redis-service:6379,abortConnect=false` into every API replica. Aspire similarly creates a `redis` resource and passes its connection string to the API. Without a configured Redis connection, the API keeps the default in-process SignalR manager.
+The API reads `ConnectionStrings:redis` and configures the SignalR Redis backplane with the `BookingEngine` channel prefix. The development manifest runs one `redis:7-alpine` replica as the `booking-engine-redis` StatefulSet behind `redis-service` and injects `ConnectionStrings__redis=redis-service:6379,abortConnect=false` into every API replica. Redis starts with append-only persistence enabled (`--appendonly yes --dir /data`) and stores its data on the 1Gi `ReadWriteOnce` claim `redis-data-booking-engine-redis-0`, mounted at `/data`. Aspire similarly creates a `redis` resource and passes its connection string to the API. Without a configured Redis connection, the API keeps the default in-process SignalR manager.
 
-The manifest's Redis instance has no authentication, persistence, or high availability and is only suitable for local development. Use a secured, monitored Redis deployment or managed service in shared and production environments, with network access restricted to the API. Redis Pub/Sub relays broadcasts between currently connected API replicas; it is not a durable event queue, so clients disconnected during a publish can miss that event.
+The local Redis instance has no authentication or high availability and is only suitable for local development. Use a secured, monitored Redis deployment or managed service in shared and production environments, with network access restricted to the API. Redis Pub/Sub relays broadcasts between currently connected API replicas; it is not a durable event queue, so clients disconnected during a publish can miss that event.
+
+### Data Protection Key Ring
+
+When a Redis connection string is configured, both API replicas use the `BookingEngine` Data Protection application name and store their XML key ring in the Redis list `BookingEngine:DataProtection-Keys`. The Redis AOF and PVC preserve the list across Redis pod recreation; deleting the PVC or namespace deletes the key ring. The key XML is not encrypted at rest, and this in-namespace Redis has no password, so this setup is for the local cluster only. Use secured Redis and configure an appropriate key-encryption certificate or equivalent key-management mechanism for a real deployment. The `No XML encryptor configured` warning can still appear when Data Protection creates a new key.
+
+### Redis `SocketClosed` Log Entries
+
+`StackExchange.Redis.RedisConnectionException: SocketClosed` on the SignalR subscription connection means the Redis-side socket was closed or interrupted, for example during a Redis restart or a long host stall. The backplane is configured to reconnect; after a Redis restart, the `BookingEngine` SignalR channels should reappear without restarting the API pods. The more tolerant liveness probes reduce restarts during short stalls but do not eliminate the underlying cause of a prolonged host stall.
 
 The nginx ingress configures persistent cookie affinity so SignalR negotiation and transport requests stay on one API replica. If using a different ingress or load balancer, configure equivalent session affinity; direct service clients bypass ingress annotations.
 
-To update secrets:
-
-```bash
-kubectl create secret generic booking-engine-db-secret \
-  --from-literal=connection-string="Server=postgres-service;..." \
-  --from-literal=postgres-password="new-password" \
-  --namespace=booking-engine \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-# Restart pods to pick up new secrets
-kubectl rollout restart deployment/booking-engine -n booking-engine
-kubectl rollout restart deployment/booking-engine-worker -n booking-engine
-```
+The database Secret is provisioned out of band and is not included in the checked-in manifest. Use an approved secret-manager integration for shared and real clusters. When rotating the database password, change the PostgreSQL role and update the Secret, then restart both API and worker Deployments; changing the Secret alone does not change PostgreSQL's stored password.
 
 ### Internal Outbox Broadcast Authentication
 
@@ -204,47 +240,96 @@ For production, increase these based on load testing.
 
 PostgreSQL runs as a StatefulSet with:
 - **Image**: postgres:16-alpine
-- **Storage**: emptyDir (ephemeral, lost on pod restart)
+- **Storage**: a 5Gi `ReadWriteOnce` PVC from `volumeClaimTemplates` (the cluster default StorageClass is used)
 - **Replicas**: 1 (high availability not configured)
+- **PVC name**: `postgres-data-postgres-0`; deleting the StatefulSet or running `./undeploy.sh` keeps the PVC and its data
 
-For persistent storage, replace `emptyDir` with PersistentVolumeClaim:
+The volume is mounted at `/var/lib/postgresql/data`, and `PGDATA` points to a subdirectory so files such as `lost+found` at the volume root do not prevent initialization. The local `standard` StorageClass uses the `local-path` provisioner with reclaim policy `Delete`; data is removed when the PVC is deleted (including when its namespace is deleted). Configure backups and a suitable StorageClass for a real cluster.
 
-```yaml
-volumes:
-- name: postgres-data
-  persistentVolumeClaim:
-    claimName: postgres-pvc
+#### One-time recreation for an existing emptyDir StatefulSet
+
+Kubernetes does not allow adding `volumeClaimTemplates` to an existing StatefulSet. On the first deployment of this manifest, `deploy.sh` stops before building images and prints the required command if it finds the old StatefulSet. Deleting it also deletes its pod and the old `emptyDir` data; this procedure does not migrate that data.
+
+```bash
+kubectl delete statefulset postgres -n booking-engine
+./deploy.sh prod-YYYYMMDD-N
+kubectl get pvc postgres-data-postgres-0 -n booking-engine
+kubectl rollout status statefulset/postgres -n booking-engine --timeout=5m
 ```
+
+Choose a new versioned tag in place of `prod-YYYYMMDD-N`. The next deploy creates the StatefulSet with its PVC template. Do not delete the PVC to remove only the workload.
 
 ### Current Manifest Review
 
 - The API Deployment starts with two replicas and uses a rolling update (`maxSurge: 1`, `maxUnavailable: 0`). Its readiness and liveness probes both call `/health`; there is no startup probe.
+- Redis runs as a one-replica StatefulSet with append-only persistence and PVC `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`).
 - The API requests `250m` CPU and `512Mi` memory, with limits of `500m` CPU and `1Gi` memory. PostgreSQL has separate requests and limits in `k8s-deployment.yaml`.
-- The ConfigMap sets `ASPNETCORE_ENVIRONMENT` to `Development`; select an appropriate production environment before a production rollout.
-- The checked-in Secret document contains literal PostgreSQL credentials, and PostgreSQL stores its data in `emptyDir`, which is lost when the pod is replaced. Do not use these defaults for production; provision credentials securely and use persistent storage.
-- The API and worker images use mutable `latest` tags in the manifest with `imagePullPolicy: Always`; use versioned or immutable image references for reproducible production rollouts.
+- The ConfigMap sets both `ASPNETCORE_ENVIRONMENT` and `DOTNET_ENVIRONMENT` to `Production`.
+- The API reads optional `Admin__ApiKey` from `booking-engine-secrets/admin-api-key`. `/admin` fails closed when the key is absent; the public Ingress routes `/admin` and `/internal` to `booking-engine-blocked`, a Service with no selector or endpoints.
+- `booking-engine-db-secret` is provisioned out of band and must contain `connection-string`, `postgres-user`, `postgres-password`, and `postgres-db`. PostgreSQL stores data in the `postgres-data-postgres-0` PVC; the existing `emptyDir` StatefulSet must be deleted once before this immutable volume template can be applied.
+- The manifest currently pins `localhost:5000/booking-engine-api:prod-20261129-5` and `localhost:5000/booking-engine-worker:prod-20261129-4`. `deploy.sh <tag>` renders both image fields to the requested registry and versioned tag before applying the manifest; it also pushes `latest` aliases, but the manifest rollout uses the supplied tag.
 - `k8s-deployment.yaml` is multi-document and starts with the Namespace. A real apply persists each resource; a server dry-run does not persist the Namespace for later namespaced documents, so it can fail when the namespace is not already present.
 - The worker Deployment uses the API Service URL and the same database and broadcast Secret references as the API; deploy the API and worker images together when changing their shared broadcast contract.
+
+### Local `docker-desktop` Cluster Caveats
+
+Checked against the local cluster on 2026-12-01 after the `prod-20261201-3` rollout. The API and worker use the `prod-20261201-3` image tag; the namespace runs the API at 2/2 replicas, one worker, the Redis StatefulSet at 1/1, and PostgreSQL at 1/1. The legacy Redis Deployment is absent.
+
+- **Ingress**: no ingress controller or IngressClass is installed, so `booking-engine-ingress` has no address. Use `kubectl port-forward` (see Accessing the Application) until ingress-nginx is installed.
+- **TLS**: cert-manager is not installed, so the `letsencrypt-staging` issuer named in the Ingress annotation does not exist and `booking-engine-tls` is never issued. `booking-engine.local` is a local-only hostname that a public issuer cannot validate; a real cluster needs a real hostname and issuer. The API only applies HTTPS redirection when an HTTPS port or HTTPS listener is configured; the local port-forward is HTTP, and a TLS-terminating ingress should handle external HTTP-to-HTTPS redirects.
+- **Autoscaling**: metrics-server `v0.9.1` is installed in this local cluster, so `booking-engine-hpa` receives CPU and memory metrics. The post-rollout check reported `5%/70%` CPU and `17%/80%` memory with two replicas. The local metrics-server uses `--kubelet-insecure-tls` because Docker Desktop's kubelet serving certificate is not trusted by the metrics-server; do not use that workaround on a production cluster.
+- **Database storage**: the local PostgreSQL StatefulSet was recreated on 2026-11-30 and uses the PVC `postgres-data-postgres-0`. The local StorageClass has reclaim policy `Delete`, and normal undeploy retains the PVC while namespace deletion removes it. There are no backups.
+- **Redis and key ring**: Redis AOF data is on `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`); normal undeploy retains this claim. Data Protection keys are stored in the `BookingEngine:DataProtection-Keys` Redis list and are not encrypted at rest. Both the Redis instance and unencrypted key ring are local-development-only; there are no Redis backups.
+
+To install the same pinned metrics-server release on a local Docker Desktop cluster, use the upstream manifest and add the local-only kubelet TLS workaround:
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+kubectl patch deployment metrics-server -n kube-system --type=json \
+  -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+kubectl rollout status deployment/metrics-server -n kube-system --timeout=2m
+kubectl top pods -n booking-engine
+kubectl get hpa -n booking-engine
+```
+
+Remove the cluster-wide installation with `kubectl delete -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml`.
+
+### First Use Outside Development
+
+The application does not seed tenant/resource test data outside `Development`. Set `booking-engine-secrets/admin-api-key` to a random value of at least 32 bytes, then run the bootstrap script from the repository. It opens a loopback-only port-forward by default, creates a tenant, resource, Monday-to-Sunday schedule, and active Admin member, then prints the IDs and a 60-minute token:
+
+```bash
+./scripts/bootstrap-tenant.sh
+# Add to an existing tenant instead of creating another tenant:
+./scripts/bootstrap-tenant.sh --tenant-id <tenant-guid>
+# Or use an existing local port-forward/API URL:
+./scripts/bootstrap-tenant.sh --base-url http://127.0.0.1:8080 --tenant-id <tenant-guid>
+```
+
+The script reads the key from the Kubernetes Secret unless `ADMIN_API_KEY` is set in its environment. Treat the returned token as a secret. The admin key is not exposed through the public Ingress; use the script's `kubectl port-forward` or another private path. The `/admin` API can create/list tenants, create resources, replace availability, create/update memberships, and issue tokens for active members. Tokens use `sub` (user GUID), `tenant_id` (tenant GUID), and `role` (`Admin` or `Member`); they are signed with the same HS256 key, issuer, and audience the API validates.
+
+Booking and slot requests remain public and tenant-header scoped; the slots request must include `X-Tenant-Id`:
+
+```bash
+curl -H "X-Tenant-Id: <tenant-guid>" \
+  "http://localhost:8080/api/availability/slots?resourceId=<resource-guid>&date=2026-11-30"
+```
+
+Only active members whose token names the requested tenant can connect with `?tenantId=` or join a SignalR tenant group. The browser check's Kubernetes mode also provisions a member and fetches its token through `/admin`; it needs the optional admin key. The internal broadcast endpoint remains protected by its separate `X-Internal-Outbox-Key`.
 
 ## Health Checks
 
 The deployment includes both liveness and readiness probes:
 
-```
-Liveness Probe:
-- Endpoint: /health
-- Initial delay: 30s
-- Period: 10s
-- Timeout: 5s
-- Failure threshold: 3
+| Workload | Probe | Initial delay | Period | Timeout | Failure threshold |
+| --- | --- | ---: | ---: | ---: | ---: |
+| API | Liveness (`/health`) | 30s | 10s | 5s | 6 |
+| API | Readiness (`/health`) | 10s | 5s | 5s | 3 |
+| Redis | Liveness (TCP) | 5s | 10s | 5s | 6 |
+| Redis | Readiness (TCP) | 2s | 5s | 3s | 3 |
+| PostgreSQL | Liveness (`pg_isready`) | 30s | 10s | 5s | 6 |
 
-Readiness Probe:
-- Endpoint: /health
-- Initial delay: 10s
-- Period: 5s
-- Timeout: 3s
-- Failure threshold: 2
-```
+The API, Redis, and PostgreSQL liveness probes therefore tolerate about 60 seconds of failed checks before Kubernetes restarts a container. Readiness failures remove a pod from service but do not restart it.
 
 If your application doesn't have a `/health` endpoint, update the probes or implement one.
 
@@ -259,7 +344,7 @@ Then access: `http://localhost:8080`
 
 ### Via Ingress
 
-If Ingress Controller is installed:
+Requires an ingress controller, which the local `docker-desktop` cluster does not have by default (see Local `docker-desktop` Cluster Caveats). If one is installed:
 ```bash
 # Add to /etc/hosts
 127.0.0.1 booking-engine.local
@@ -382,15 +467,8 @@ kubectl describe hpa booking-engine-hpa -n booking-engine
 ### Rolling Update
 
 ```bash
-# Build and push new image
-docker build -t booking-engine:v1.1.0 .
-docker tag booking-engine:v1.1.0 localhost:5000/booking-engine:v1.1.0
-docker push localhost:5000/booking-engine:v1.1.0
-
-# Update deployment
-kubectl set image deployment/booking-engine \
-  booking-engine=localhost:5000/booking-engine:v1.1.0 \
-  -n booking-engine
+# Build, push, and roll out both API and worker with one versioned tag
+./deploy.sh prod-20261130-2
 
 # Monitor rollout
 kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
@@ -401,13 +479,25 @@ kubectl rollout undo deployment/booking-engine -n booking-engine
 
 ## Cleanup
 
-### Remove Deployment Only
+### Remove Workloads and Retain the Namespace/Secrets
 
 ```bash
 ./undeploy.sh
 ```
 
-### Delete Entire Namespace (Including All Data)
+`undeploy.sh` removes the workload resources but filters the Namespace and Secret documents out of `k8s-deployment.yaml`; it leaves the namespace, both externally provisioned Secrets, and the PostgreSQL and Redis PVCs in place. Database data and the Redis key ring survive workload removal and StatefulSet recreation. Running it again when the resources are already gone is safe.
+
+```bash
+# Also delete booking-engine-secrets and booking-engine-db-secret
+./undeploy.sh --purge-secrets
+
+# Also delete the namespace and everything left in it, including both Secrets and the PVC
+./undeploy.sh --purge-namespace
+```
+
+After either purge, provision both Secrets again before the next deploy; `deploy.sh` refuses to run without them. After `--purge-secrets` alone, the PVCs still exist, so the new database Secret's password must match the password already stored in PostgreSQL (or rotate the role before recreating the Secret). To intentionally reset only the database, delete `postgres-data-postgres-0`; to reset Redis and its Data Protection key ring, delete `redis-data-booking-engine-redis-0`. The local StorageClass then deletes the corresponding backing volume.
+
+### Delete the Entire Namespace (Including Shared Secrets)
 
 ```bash
 kubectl delete namespace booking-engine
@@ -480,14 +570,12 @@ kubectl describe pod -n booking-engine <pod-name>
 
 ## Next Steps
 
-1. Implement `/health` endpoint in the application if not present
-2. Configure persistent storage for PostgreSQL
-3. Set up monitoring with Prometheus/Grafana
-4. Configure logging aggregation (ELK, Loki, etc.)
-5. Set up backup strategy for PostgreSQL
-6. Configure SSL/TLS certificates for Ingress
-7. Implement network policies for security
-8. Set up CI/CD pipeline for automated deployments
+1. Integrate `booking-engine-db-secret` with an approved secret manager and configure PostgreSQL backups and restore testing.
+2. Select a production StorageClass and retention policy for the PostgreSQL PVC.
+3. Decide on an authenticated tenant/resource provisioning workflow for non-Development environments.
+4. For local `docker-desktop`, install ingress-nginx or disable the unused Ingress resource; metrics-server `v0.9.1` is installed locally with the documented kubelet TLS workaround. A real cluster needs a reachable registry, real hostname/TLS issuer, metrics-server configured with trusted kubelet certificates, and a metrics exporter if Prometheus scraping is required.
+5. Add worker security context/probes and move its Debug logging setting to environment-aware configuration.
+6. Configure network policies, logging aggregation, and CI/CD for the target cluster.
 
 ## Support
 

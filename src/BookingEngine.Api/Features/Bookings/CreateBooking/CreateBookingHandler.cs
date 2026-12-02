@@ -27,24 +27,12 @@ public sealed class CreateBookingHandler(
         var normalizedEmail = command.CustomerEmail.Trim().ToLowerInvariant();
 
         // 1. Idempotency Check (scoped automatically to current tenant via Global Query Filter)
-        var existingBooking = await dbContext.Bookings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.IdempotencyKey == normalizedKey, cancellationToken);
+        var existingBooking = await FindByIdempotencyKeyAsync(normalizedKey, cancellationToken);
 
         if (existingBooking is not null)
         {
             // Ensure the retry payload matches the original request
-            var isSamePayload =
-                existingBooking.ResourceId == command.ResourceId &&
-                existingBooking.CustomerEmail == normalizedEmail &&
-                existingBooking.StartUtc == command.StartUtc;
-
-            if (!isSamePayload)
-            {
-                throw new DomainException(
-                    "booking.idempotency_payload_mismatch",
-                    "This Idempotency-Key was already used with different booking parameters.");
-            }
+            EnsureSamePayload(command, existingBooking, normalizedEmail);
 
             return new CreateBookingResult(CreateBookingResponse.FromEntity(existingBooking), IsReplay: true);
         }
@@ -74,13 +62,99 @@ public sealed class CreateBookingHandler(
             requestedEndUtc: command.EndUtc,
             utcNow: utcNow);
 
-        dbContext.Bookings.Add(booking);
+        // 5. Serialize bookings per resource so the overlap check also sees bookings committed by concurrent
+        //    requests. Without it, concurrent overlapping inserts wait on each other's exclusion-constraint
+        //    check and PostgreSQL aborts all but one as deadlocks (40P01) after a one-second timeout.
+        Booking? replayedBooking = null;
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                replayedBooking = null;
 
-        // Commits Booking + OutboxMessage in one atomic transaction.
-        // If another request raced for the same window, PostgreSQL throws 23P01 (caught by GlobalExceptionHandler).
-        await dbContext.SaveChangesAsync(cancellationToken);
+                var resourceLockKey = resource.Id.ToString();
+                await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtextextended({resourceLockKey}, 0))",
+                    ct);
+
+                // 6. Repeat the idempotency check now that requests for this resource are serialized. It finds a
+                //    booking committed while this request waited for the lock: by a concurrent request with the
+                //    same key (replay it), or by an earlier attempt of this request whose commit could not be
+                //    confirmed (nothing left to save).
+                var committedBooking = await FindByIdempotencyKeyAsync(normalizedKey, ct);
+                if (committedBooking is not null)
+                {
+                    if (committedBooking.Id != booking.Id)
+                    {
+                        EnsureSamePayload(command, committedBooking, normalizedEmail);
+                        replayedBooking = committedBooking;
+                    }
+
+                    return;
+                }
+
+                // 7. Reject windows that overlap an active booking (stored EndUtc already includes the cleanup buffer)
+                var overlapsExistingBooking = await dbContext.Bookings
+                    .AsNoTracking()
+                    .AnyAsync(b =>
+                        b.ResourceId == resource.Id &&
+                        b.Status != BookingStatus.Cancelled &&
+                        b.StartUtc < booking.EndUtc &&
+                        b.EndUtc > booking.StartUtc,
+                        ct);
+
+                if (overlapsExistingBooking)
+                {
+                    throw new DomainException(
+                        "booking.slot_conflict",
+                        "The requested time overlaps an existing booking or its cleanup time. Please choose another slot.");
+                }
+
+                if (dbContext.Entry(booking).State == EntityState.Detached)
+                {
+                    dbContext.Bookings.Add(booking);
+                }
+
+                // Save without accepting changes so a retry can safely reuse the tracked booking and outbox row.
+                await dbContext.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+            },
+            async ct => await dbContext.Bookings
+                .AsNoTracking()
+                .AnyAsync(candidate => candidate.Id == booking.Id, ct),
+            cancellationToken);
+
+        if (replayedBooking is not null)
+        {
+            // This request saved nothing; drop the booking and outbox row it prepared.
+            dbContext.ChangeTracker.Clear();
+            return new CreateBookingResult(CreateBookingResponse.FromEntity(replayedBooking), IsReplay: true);
+        }
+
+        // Commits Booking + OutboxMessage in one atomic transaction. The exclusion constraint (23P01, mapped by
+        // GlobalExceptionHandler) remains the backstop for writes that do not go through this handler.
+        dbContext.ChangeTracker.AcceptAllChanges();
 
         return new CreateBookingResult(CreateBookingResponse.FromEntity(booking), IsReplay: false);
+    }
+
+    private Task<Booking?> FindByIdempotencyKeyAsync(string normalizedKey, CancellationToken cancellationToken) =>
+        dbContext.Bookings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.IdempotencyKey == normalizedKey, cancellationToken);
+
+    private static void EnsureSamePayload(CreateBookingCommand command, Booking existingBooking, string normalizedEmail)
+    {
+        var isSamePayload =
+            existingBooking.ResourceId == command.ResourceId &&
+            existingBooking.CustomerEmail == normalizedEmail &&
+            existingBooking.StartUtc == command.StartUtc;
+
+        if (!isSamePayload)
+        {
+            throw new DomainException(
+                "booking.idempotency_payload_mismatch",
+                "This Idempotency-Key was already used with different booking parameters.");
+        }
     }
 
     private async Task EnsureWithinResourceScheduleAsync(

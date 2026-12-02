@@ -282,8 +282,8 @@ await JoinTenantGroup(tenantId, verifyWithDatabase: true);
 
 ## Related Files
 
-- **Service Interface:** [ITenantMembershipService.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Tenancy/ITenantMembershipService.cs)
-- **Implementation:** [TenantMembershipService.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)
-- **Updated Hub:** [BookingsHub.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs)
-- **DI Configuration:** [Program.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Program.cs) (lines 97-98)
-- **Full Documentation:** [MULTITENANT_MEMBERSHIP_SERVICE.md](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/MULTITENANT_MEMBERSHIP_SERVICE.md)
+- **Service Interface:** [ITenantMembershipService.cs](../src/BookingEngine.Api/Common/Tenancy/ITenantMembershipService.cs)
+- **Implementation:** [TenantMembershipService.cs](../src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)
+- **Updated Hub:** [BookingsHub.cs](../src/BookingEngine.Api/Hubs/BookingsHub.cs)
+- **DI Configuration:** [Program.cs](../src/BookingEngine.Api/Program.cs) (lines 97-98)
+- **Full Documentation:** [MULTITENANT_MEMBERSHIP_SERVICE.md](MULTITENANT_MEMBERSHIP_SERVICE.md)

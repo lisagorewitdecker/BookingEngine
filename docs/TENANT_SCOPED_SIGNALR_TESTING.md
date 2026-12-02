@@ -370,7 +370,7 @@ conn456.start()
 ### **Test: Create Booking for Tenant-123**
 
 ```bash
-curl -X POST https://localhost:7046/api/bookings/create \
+curl -X POST https://localhost:7046/api/bookings \
   -H "X-Tenant-Id: 550e8400-e29b-41d4-a716-446655440000" \
   -H "Content-Type: application/json" \
   -d '{
@@ -392,7 +392,7 @@ curl -X POST https://localhost:7046/api/bookings/create \
 ### **Test: Create Booking for Tenant-456**
 
 ```bash
-curl -X POST https://localhost:7046/api/bookings/create \
+curl -X POST https://localhost:7046/api/bookings \
   -H "X-Tenant-Id: 660e8400-e29b-41d4-a716-446655440000" \
   -H "Content-Type: application/json" \
   -d '{
@@ -498,7 +498,7 @@ Bottleneck Analysis:
 Booking Create → Event Raised → Outbox Persisted → Worker Polls → Hub Broadcasts → Client Received
 
 Typical Flow:
-1. POST /api/bookings/create        : ~100ms (DB round-trip)
+1. POST /api/bookings               : ~100ms (DB round-trip)
 2. Interceptor → Outbox             : ~0ms (in-memory)
 3. SaveChangesAsync                 : ~50ms (atomic transaction)
 4. Worker polling (1s interval)     : ~1000ms (worst case)
@@ -566,7 +566,7 @@ private async Task<Booking> CreateBookingForTenantAsync(
     );
 
     var response = await httpClient.PostAsJsonAsync(
-        "/api/bookings/create",
+        "/api/bookings",
         request);
 
     response.EnsureSuccessStatusCode();

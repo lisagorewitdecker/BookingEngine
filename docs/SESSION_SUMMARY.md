@@ -12,7 +12,7 @@
 
 ## Solution Implemented
 
-Modified **[OutboxProcessorWorker.cs](src/BookingEngine.Worker/OutboxProcessorWorker.cs)** with four key improvements:
+Modified **[OutboxProcessorWorker.cs](../src/BookingEngine.Worker/OutboxProcessorWorker.cs)** with four key improvements:
 
 ### 1. SSL Certificate Validation for Development
 - Bypasses self-signed certificate validation for `localhost` and `127.0.0.1`

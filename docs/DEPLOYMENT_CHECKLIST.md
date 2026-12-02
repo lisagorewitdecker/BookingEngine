@@ -18,7 +18,7 @@
   docker ps
   ```
 
-- [ ] At least 2 nodes available with sufficient resources
+- [ ] Cluster has sufficient CPU and memory for the API, worker, Redis, and PostgreSQL workloads; multiple nodes are recommended for availability, but a single-node local `docker-desktop` cluster is supported
   ```bash
   kubectl get nodes
   kubectl describe nodes | grep -E "Name:|cpu|memory"
@@ -31,46 +31,83 @@
 
 ## Deployment Steps
 
-### Step 1: Build Docker Image
-- [ ] Navigate to BookingEngine root directory
-- [ ] Run: `docker build -t booking-engine:latest .`
-- [ ] Verify build succeeded: `docker images | grep booking-engine`
-- [ ] Test image locally (optional):
+### Step 1: Prepare Required Secrets
+- [ ] Provision the namespace, required `booking-engine-secrets` keys, and the optional 32+ byte admin key if first-use provisioning is needed:
   ```bash
-  docker run -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Development booking-engine:latest
+  kubectl create namespace booking-engine --dry-run=client -o yaml | kubectl apply -f -
+  kubectl create secret generic booking-engine-secrets --namespace=booking-engine \
+    --from-literal=internal-broadcast-api-key='<strong-random-key>' \
+    --from-literal=jwt-signing-key='<at-least-32-random-bytes>' \
+    --from-literal=jwt-issuer='<your-issuer>' \
+    --from-literal=jwt-audience='<your-audience>' \
+    --from-literal=admin-api-key='<optional-32+-byte-random-key>' \
+    --dry-run=client -o yaml | kubectl apply -f -
+  ```
+- [ ] Use a cluster secret manager for shared/real clusters; do not commit actual values.
+- [ ] Confirm required keys and, if using `/admin`, `admin-api-key` are present (lists key names only, not values):
+  ```bash
+  kubectl get secret booking-engine-secrets -n booking-engine \
+    -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
+  ```
+- [ ] Provision the PostgreSQL Secret before deployment; the manifest no longer defines it:
+  ```bash
+  DB_PASSWORD="$(openssl rand -hex 24)"
+  kubectl create secret generic booking-engine-db-secret --namespace=booking-engine \
+    --from-literal=postgres-user=booking_user \
+    --from-literal=postgres-password="${DB_PASSWORD}" \
+    --from-literal=postgres-db=booking_engine \
+    --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=${DB_PASSWORD};" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  unset DB_PASSWORD
+  ```
+- [ ] Never reuse the previous sample password `booking_password`; it remains in git history. Use an approved secret manager on a real cluster.
+- [ ] Confirm the database Secret has all four keys (`deploy.sh` checks these before image builds):
+  ```bash
+  kubectl get secret booking-engine-db-secret -n booking-engine \
+    -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
   ```
 
-### Step 2: Push to Registry
-- [ ] Tag image: `docker tag booking-engine:latest localhost:5000/booking-engine:latest`
-- [ ] Push: `docker push localhost:5000/booking-engine:latest`
-- [ ] Verify: `curl localhost:5000/v2/booking-engine/tags/list`
-
-### Step 3: Prepare Kubernetes Manifests
-- [ ] Review `k8s-deployment.yaml`
-  - [ ] Database credentials are secure
-  - [ ] Image reference matches your registry
-  - [ ] Resource limits are appropriate for your cluster
-  - [ ] Environment variables are correct
-
-- [ ] Review `k8s-ingress-hpa.yaml`
-  - [ ] Ingress hostname is correct
-  - [ ] HPA min/max replicas are appropriate
-  - [ ] Scale targets (CPU/memory) are reasonable
-
-### Step 4: Deploy to Kubernetes
-- [ ] Apply deployment: `kubectl apply -f k8s-deployment.yaml`
-- [ ] Apply ingress/HPA: `kubectl apply -f k8s-ingress-hpa.yaml`
-- [ ] Verify namespace created: `kubectl get namespace booking-engine`
-
-### Step 5: Verify Deployment
-- [ ] Check deployment status:
+### Step 2: Build and Deploy Both Images
+- [ ] Choose a new versioned tag for each rollout (example: `prod-20261130-1`). The tag is required; `./deploy.sh` without one exits with a usage message.
+- [ ] Confirm the target registry is reachable; the default is `localhost:5000` for local `docker-desktop`.
+- [ ] Run from the project root: `./deploy.sh prod-20261130-1`
+- [ ] If this cluster still has the old `emptyDir` PostgreSQL StatefulSet, stop at the script's preflight message. The StatefulSet storage template is immutable; deleting it once removes the old pod and its `emptyDir` data. Then rerun the deploy to create the PVC-backed StatefulSet.
+- [ ] For a remote registry, run: `DOCKER_REGISTRY=myregistry.example ./deploy.sh prod-20261130-1`
+- [ ] Confirm the script builds and pushes `booking-engine-api` and `booking-engine-worker`, renders both manifest image references to the selected registry/tag before applying, and waits for rollouts.
+- [ ] Confirm `.dockerignore` excludes `bin/`, `obj/`, local secrets/runtime files, docs, tests, and scripts from the Docker build context.
+- [ ] Review `k8s-ingress-hpa.yaml` for the target cluster's hostname, ingress controller, and HPA support; `deploy.sh` applies this file after the core manifest.
+- [ ] Confirm `booking-engine-blocked` has no endpoints and that the Ingress routes `/admin` and `/internal` to it.
   ```bash
+  kubectl get service,endpoints booking-engine-blocked -n booking-engine
+  kubectl describe ingress booking-engine-ingress -n booking-engine
+  ```
+
+### Step 3: Verify Deployment
+- [ ] Check rollout status for the API and the worker:
+  ```bash
+  kubectl rollout status statefulset/postgres -n booking-engine --timeout=5m
   kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
+  kubectl rollout status deployment/booking-engine-worker -n booking-engine --timeout=5m
+  ```
+
+- [ ] Confirm both Deployments run the tag you passed to `deploy.sh`:
+  ```bash
+  kubectl get deployment booking-engine booking-engine-worker -n booking-engine \
+    -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+  ```
+
+- [ ] Confirm both Secrets exist:
+  ```bash
+  kubectl get secret booking-engine-secrets booking-engine-db-secret -n booking-engine
   ```
 
 - [ ] Verify pods are running:
   ```bash
   kubectl get pods -n booking-engine
+  ```
+- [ ] Verify the PostgreSQL claim is bound and persistent:
+  ```bash
+  kubectl get pvc postgres-data-postgres-0 -n booking-engine
   ```
 
 - [ ] Check all resources:
@@ -78,7 +115,7 @@
   kubectl get all -n booking-engine
   ```
 
-### Step 6: Test Application
+### Step 4: Test Application
 - [ ] Port-forward to service:
   ```bash
   kubectl port-forward -n booking-engine svc/booking-engine-service 8080:80
@@ -91,10 +128,14 @@
 
 - [ ] Test API endpoints:
   ```bash
-  curl http://localhost:8080/api/availability/slots?resourceId=<guid>&date=2026-11-20
+  curl -H "X-Tenant-Id: <tenant-guid>" \
+    "http://localhost:8080/api/availability/slots?resourceId=<resource-guid>&date=2026-11-30"
   ```
 
-### Step 7: Verify Database
+- [ ] For first use, run `./scripts/bootstrap-tenant.sh` (or pass `--tenant-id <guid>` for an existing tenant). It reads `admin-api-key` from the Secret, provisions a tenant/resource/weekly schedule/member, and prints a short-lived token; the admin API is not routed through the public Ingress.
+- [ ] Use the returned token only for the SignalR hub; booking and slot requests remain tenant-header scoped with `X-Tenant-Id`.
+
+### Step 5: Verify Database
 - [ ] Connect to PostgreSQL:
   ```bash
   kubectl port-forward -n booking-engine postgres-0 5432:5432
@@ -198,20 +239,8 @@ kubectl describe nodes
 
 ### Updating Application
 ```bash
-# 1. Build new image
-docker build -t booking-engine:v1.1.0 .
-
-# 2. Push to registry
-docker tag booking-engine:v1.1.0 localhost:5000/booking-engine:v1.1.0
-docker push localhost:5000/booking-engine:v1.1.0
-
-# 3. Update deployment
-kubectl set image deployment/booking-engine \
-  booking-engine=localhost:5000/booking-engine:v1.1.0 \
-  -n booking-engine
-
-# 4. Monitor rollout
-kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
+# Build, push, and roll out API and worker together with a fresh versioned tag
+./deploy.sh prod-20261130-2
 ```
 
 ### Rolling Back
@@ -248,20 +277,29 @@ kubectl exec -i -n booking-engine postgres-0 -- \
 
 ## Cleanup
 
-### Remove Deployment Only
+### Remove Workloads and Keep the Namespace and Secrets
 ```bash
 ./undeploy.sh
 ```
+This keeps the `booking-engine` namespace, both externally provisioned Secrets, and the `postgres-data-postgres-0` PVC. PostgreSQL data remains when the workload and StatefulSet are removed.
 
-### Delete Entire Namespace
+- [ ] Confirm the namespace and both Secrets survived the teardown:
+  ```bash
+  kubectl get namespace booking-engine
+  kubectl get secret booking-engine-secrets booking-engine-db-secret -n booking-engine
+  ```
+- [ ] Use `./undeploy.sh --purge-secrets` or `./undeploy.sh --purge-namespace` only when intended. After `--purge-secrets`, the PVC remains, so provision the DB Secret with the database's current password or rotate the PostgreSQL role first. `--purge-namespace` also deletes the PVC and its data.
+- [ ] To intentionally reset only PostgreSQL, delete `postgres-data-postgres-0` with `kubectl delete pvc postgres-data-postgres-0 -n booking-engine`.
+
+### Delete Entire Namespace (Including Shared Secrets)
 ```bash
 kubectl delete namespace booking-engine
 ```
 
 ### Remove Docker Image
 ```bash
-docker rmi booking-engine:latest
-docker rmi localhost:5000/booking-engine:latest
+TAG=prod-20261130-1
+docker rmi "localhost:5000/booking-engine-api:$TAG" "localhost:5000/booking-engine-worker:$TAG"
 ```
 
 ## Success Criteria
@@ -284,7 +322,8 @@ docker rmi localhost:5000/booking-engine:latest
 
 ## Deployment Date & Time
 
-- **Generated**: 2026-11-20T15:50:02Z
-- **Environment**: Kubernetes Development
+- **Runtime environment**: `Production` (`ASPNETCORE_ENVIRONMENT` and `DOTNET_ENVIRONMENT`)
+- **Local iteration**: `docker-desktop` with the default `localhost:5000` registry
+- **Real-cluster prerequisites**: Integrate database credentials with an approved secret manager, configure PVC backups/retention, registry/ingress/TLS/metrics, and define tenant/resource provisioning.
 - **Application**: BookingEngine (.NET 11)
 - **Database**: PostgreSQL 16

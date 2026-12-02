@@ -120,7 +120,7 @@ curl -k https://localhost:7046/health
 dotnet test tests/BookingEngine.IntegrationTests/ -v quiet
 
 # Check worker logs (look for clean startup, no errors)
-tail -20 /Users/lmgorewit/.aspire/logs/cli_*.log
+tail -20 ~/.aspire/logs/cli_*.log
 ```
 
 ### Expected Results
@@ -333,7 +333,7 @@ ps aux | grep BookingEngine
 curl -k https://localhost:7046/health
 
 # Check worker logs
-tail -50 /Users/lmgorewit/.aspire/logs/cli_*.log
+tail -50 ~/.aspire/logs/cli_*.log
 
 # Run tests
 dotnet test tests/BookingEngine.IntegrationTests/ -v quiet

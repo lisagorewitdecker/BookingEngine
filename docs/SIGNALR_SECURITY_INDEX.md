@@ -260,7 +260,7 @@ This index guides you through the complete SignalR multi-tenant security impleme
 
 - **JWT & Authentication:**
   - [JWT.io - Token Debugger](https://jwt.io)
-  - [JWT Bearer Authentication in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/jwt-bearer)
+  - [JWT Bearer Authentication in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication)
   - [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
 
 - **Multi-Tenancy:**

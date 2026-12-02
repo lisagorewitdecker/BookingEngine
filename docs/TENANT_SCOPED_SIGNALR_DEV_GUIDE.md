@@ -197,7 +197,7 @@ public async Task JoinTenantGroup(Guid tenantId)
 │                     BookingEngine.Api                           │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
-│  POST /api/bookings/create                                      │
+│  POST /api/bookings                                             │
 │        ↓                                                         │
 │  Booking.Create(tenantId, ...)                                  │
 │        ↓                                                         │
@@ -355,11 +355,11 @@ public async Task JoinTenantGroup(Guid tenantId)
 
 | File | Purpose |
 |------|---------|
-| [`BookingsHub.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group management & routing |
-| [`BookingEvents.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events (w/ TenantId) |
-| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Outbox persistence |
-| [`OutboxProcessorWorker.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Polling & broadcasting |
-| [`BookingUpdateMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs) | DTO for hub |
+| [`BookingsHub.cs`](../src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group management & routing |
+| [`BookingEvents.cs`](../src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events (w/ TenantId) |
+| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](../src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Outbox persistence |
+| [`OutboxProcessorWorker.cs`](../src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Polling & broadcasting |
+| [`BookingUpdateMessage.cs`](../src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs) | DTO for hub |
 
 ---
 

@@ -1,0 +1,29 @@
+.dashboard-sign-in {
+    max-width: 42rem;
+}
+
+#bookings-message:empty,
+#resources-message:empty {
+    display: none;
+}
+
+.resource-card {
+    border-left: 0.25rem solid var(--bs-primary);
+}
+
+.availability-day {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1fr) repeat(2, minmax(8rem, 1fr));
+    align-items: center;
+    gap: 0.75rem;
+}
+
+@media (max-width: 575.98px) {
+    .availability-day {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .availability-day label {
+        grid-column: 1 / -1;
+    }
+}

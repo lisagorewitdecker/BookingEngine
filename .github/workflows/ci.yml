@@ -63,7 +63,9 @@ jobs:
         run: npm run vendor:bootstrap
 
       - name: Check for vendored asset drift
-        run: git diff --exit-code -- src/BookingEngine.Api/wwwroot/lib/bootstrap
+        run: |
+          git diff --exit-code -- src/BookingEngine.Api/wwwroot/lib/bootstrap
+          test -z "$(git ls-files --others --exclude-standard -- src/BookingEngine.Api/wwwroot/lib/bootstrap)"
 
   docker-images:
     name: Build Docker images

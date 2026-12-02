@@ -1,6 +1,6 @@
 # BookingEngine
 
-A .NET 10 / .NET Aspire application featuring an API service, PostgreSQL persistence (`bookingdb`) with Entity Framework Core and an outbox pattern (`outbox_messages`), real-time SignalR broadcasts (`BookingsHub`), and a background outbox worker (`BookingEngine.Worker`).
+A .NET 11 / .NET Aspire application featuring an API service, PostgreSQL persistence (`bookingdb`) with Entity Framework Core and an outbox pattern (`outbox_messages`), real-time SignalR broadcasts (`BookingsHub`), and a background outbox worker (`BookingEngine.Worker`).
 
 ## Solution Structure
 
@@ -43,7 +43,7 @@ https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid
 
 `date` is optional and defaults to today in the browser's local time zone. `/bookings` redirects to `/booking/` and keeps the query string. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required.
 
-For this Development-only setup, create a short-lived unsigned JWT in the browser console and append it as a URL fragment. Replace the tenant ID with the same value used in the page URL:
+For this Development-only setup, create an unsigned JWT in the browser console and append it as a URL fragment. The example includes a 10-minute `exp` value for display, but the API does not enforce expiration for unsigned Development tokens; use this only for local testing. Replace the tenant ID with the same value used in the page URL:
 
 ```javascript
 const encode = value => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");

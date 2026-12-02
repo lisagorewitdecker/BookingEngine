@@ -41,7 +41,8 @@ public static class DashboardBookingEndpoints
             return Results.NotFound();
         }
 
-        if (booking.Cancel(request.Reason, cancelledByUserId, timeProvider.GetUtcNow().UtcDateTime))
+        var cancelledAtUtc = TruncateToPostgresTimestampPrecision(timeProvider.GetUtcNow().UtcDateTime);
+        if (booking.Cancel(request.Reason, cancelledByUserId, cancelledAtUtc))
         {
             try
             {
@@ -64,5 +65,12 @@ public static class DashboardBookingEndpoints
             booking.CancellationReason,
             booking.CancelledAtUtc,
             booking.CancelledByUserId));
+    }
+
+    private static DateTime TruncateToPostgresTimestampPrecision(DateTime timestamp)
+    {
+        const long ticksPerMicrosecond = TimeSpan.TicksPerMillisecond / 1_000;
+        var ticks = timestamp.Ticks - timestamp.Ticks % ticksPerMicrosecond;
+        return new DateTime(ticks, DateTimeKind.Utc);
     }
 }

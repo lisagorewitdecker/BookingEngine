@@ -19,7 +19,7 @@ The BookingEngine API was configured to use HTTPS without explicit Kestrel confi
 
 ### 1. ✅ Enhanced Kestrel Configuration in Program.cs
 
-**File:** [src/BookingEngine.Api/Program.cs](src/BookingEngine.Api/Program.cs)
+**File:** [src/BookingEngine.Api/Program.cs](../src/BookingEngine.Api/Program.cs)
 
 **What Changed:**
 - Added explicit `ConfigureKestrel()` with HTTPS defaults
@@ -49,7 +49,7 @@ builder.WebHost.ConfigureKestrel(kestrelOptions =>
 
 ### 2. ✅ Updated AppHost Configuration
 
-**File:** [src/BookingEngine.AppHost/AppHost.cs](src/BookingEngine.AppHost/AppHost.cs)
+**File:** [src/BookingEngine.AppHost/AppHost.cs](../src/BookingEngine.AppHost/AppHost.cs)
 
 **What Changed:**
 - Added explicit `ASPNETCORE_URLS` environment variable set to `https://localhost:7046`
@@ -85,7 +85,7 @@ builder.AddProject<Projects.BookingEngine_Worker>("worker")
 
 ### 3. ✅ Enhanced OutboxProcessorWorker Certificate Handling
 
-**File:** [src/BookingEngine.Worker/OutboxProcessorWorker.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs)
+**File:** [src/BookingEngine.Worker/OutboxProcessorWorker.cs](../src/BookingEngine.Worker/OutboxProcessorWorker.cs)
 
 **What Changed:**
 - Added `System.Security.Cryptography.X509Certificates` import for certificate types

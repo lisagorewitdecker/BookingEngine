@@ -2,6 +2,7 @@ using BookingEngine.Api.Common.Domain;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -31,11 +32,17 @@ public sealed class GlobalExceptionHandler(
         else
         {
             logger.LogWarning(
-                "Handled domain/conflict exception ({ErrorCode}) on {Method} {Path}: {Message}",
+                "Handled domain/conflict exception ({ErrorCode}) on {Method} {Path} returning {StatusCode}: {Message}",
                 SanitizeLogValue(errorCode ?? "none"),
                 requestMethod,
                 requestPath,
+                statusCode,
                 SanitizeLogValue(exception.Message));
+        }
+
+        if (httpContext.Response.HasStarted)
+        {
+            return false;
         }
 
         httpContext.Response.StatusCode = statusCode;
@@ -108,7 +115,7 @@ public sealed class GlobalExceptionHandler(
                     "persistence.concurrency_conflict"
                 ),
 
-            // 4. Explicit Domain Rule Violations (e.g., cancellation < 2 hrs, inactive resource)
+            // 4. Explicit Domain Rule Violations (e.g., cancellation after start, inactive resource)
             DomainException domainEx =>
                 (
                     MapDomainStatusCode(domainEx.Code),
@@ -126,7 +133,10 @@ public sealed class GlobalExceptionHandler(
                     "request.validation_failed"
                 ),
 
-            // 6. Fallback for unexpected errors (never leak raw exception messages to clients)
+            // 6. Malformed or missing HTTP request parameters
+            BadHttpRequestException badRequest => MapBadHttpRequest(badRequest),
+
+            // 7. Fallback for unexpected errors (never leak raw exception messages to clients)
             _ =>
                 (
                     StatusCodes.Status500InternalServerError,
@@ -137,9 +147,20 @@ public sealed class GlobalExceptionHandler(
         };
     }
 
+    private static (int StatusCode, string Title, string Detail, string ErrorCode) MapBadHttpRequest(BadHttpRequestException exception)
+    {
+        var statusCode = exception.StatusCode is >= StatusCodes.Status400BadRequest and < StatusCodes.Status500InternalServerError
+            ? exception.StatusCode
+            : StatusCodes.Status400BadRequest;
+        var title = ReasonPhrases.GetReasonPhrase(statusCode);
+
+        return (statusCode, string.IsNullOrWhiteSpace(title) ? "Bad Request" : title, exception.Message, "request.bad_request");
+    }
+
     private static int MapDomainStatusCode(string code) => code switch
     {
         "booking.invalid_transition" or "booking.terminal_state" or "booking.cancellation_window_closed"
+            or "booking.slot_conflict"
             => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status422UnprocessableEntity
     };

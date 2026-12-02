@@ -1,3 +1,4 @@
+using BookingEngine.Api.Features.Availability.GetAvailableSlots;
 using BookingEngine.Api.Features.Bookings.CreateBooking;
 
 namespace BookingEngine.Api.Features.Bookings;
@@ -7,6 +8,7 @@ public static class BookingFeatureExtensions
     public static IServiceCollection AddBookingFeatures(this IServiceCollection services)
     {
         services.AddScoped<CreateBookingHandler>();
+        services.AddScoped<SlotCalculator>();
         return services;
     }
 

@@ -207,5 +207,5 @@ No `HubException` should appear.
 ## References
 
 - [SignalR Type Support](https://learn.microsoft.com/en-us/aspnet/core/signalr/supported-platforms#net-client-5)
-- [System.Text.Json Serialization](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/)
+- [System.Text.Json Serialization](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/overview)
 - [SignalR Hub Communication](https://learn.microsoft.com/en-us/aspnet/core/signalr/hubs)

@@ -557,7 +557,7 @@ curl -s -k -i "https://localhost:7046/hubs/bookings" | head -5
 |---------|-----|
 | Aspire Dashboard | https://localhost:17173 |
 | API HTTPS | https://localhost:7046 |
-| API Swagger | https://localhost:7046/swagger |
+| OpenAPI document (Development only) | https://localhost:7046/openapi/v1.json |
 | SignalR Hub | ws://localhost:7046/hubs/bookings |
 | PostgreSQL | postgresql://localhost:{DOCKER_PORT}/bookingdb |
 

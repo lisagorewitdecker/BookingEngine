@@ -17,7 +17,6 @@ namespace BookingEngine.Api.Tests;
 public class TenantMembershipServiceTests : IAsyncLifetime
 {
     private AppDbContext _dbContext = null!;
-    private IDbContextFactory<AppDbContext> _dbContextFactory = null!;
     private TenantMembershipService _service = null!;
 
     public async Task InitializeAsync()
@@ -31,8 +30,7 @@ public class TenantMembershipServiceTests : IAsyncLifetime
         _dbContext = new AppDbContext(options, new NoOpTenantContext());
         await _dbContext.Database.EnsureCreatedAsync();
 
-        _dbContextFactory = new InMemoryDbContextFactory(options);
-        _service = new TenantMembershipService(_dbContextFactory);
+        _service = new TenantMembershipService(_dbContext);
     }
 
     public async Task DisposeAsync()
@@ -176,6 +174,38 @@ public class TenantMembershipServiceTests : IAsyncLifetime
         Assert.False(result);
     }
 
+    [Fact]
+    public async Task GetActiveMembershipRoleAsync_ReturnsRoleOnlyForActiveMembership()
+    {
+        var activeUserId = Guid.NewGuid();
+        var inactiveUserId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        _dbContext.TenantMemberships.AddRange(
+            new TenantMembership
+            {
+                Id = Guid.NewGuid(),
+                UserId = activeUserId,
+                TenantId = tenantId,
+                Role = "Admin",
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow
+            },
+            new TenantMembership
+            {
+                Id = Guid.NewGuid(),
+                UserId = inactiveUserId,
+                TenantId = tenantId,
+                Role = "Member",
+                IsActive = false,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        await _dbContext.SaveChangesAsync();
+
+        Assert.Equal("Admin", await _service.GetActiveMembershipRoleAsync(tenantId, activeUserId));
+        Assert.Null(await _service.GetActiveMembershipRoleAsync(tenantId, inactiveUserId));
+        Assert.Null(await _service.GetActiveMembershipRoleAsync(Guid.NewGuid(), activeUserId));
+    }
+
     #endregion
 
     #region Edge Cases
@@ -299,33 +329,6 @@ public class TenantMembershipServiceTests : IAsyncLifetime
     }
 
     #endregion
-}
-
-/// <summary>
-/// Test helper: in-memory DbContextFactory for unit tests
-/// Creates new instances to prevent the disposed-context issue when
-/// TenantMembershipService disposes the context after use.
-/// </summary>
-public sealed class InMemoryDbContextFactory : IDbContextFactory<AppDbContext>
-{
-    private readonly DbContextOptions<AppDbContext> _options;
-    private readonly ITenantContext _tenantContext;
-
-    public InMemoryDbContextFactory(DbContextOptions<AppDbContext> options)
-    {
-        _options = options ?? throw new ArgumentNullException(nameof(options));
-        _tenantContext = new NoOpTenantContext();
-    }
-
-    public AppDbContext CreateDbContext()
-    {
-        return new AppDbContext(_options, _tenantContext);
-    }
-
-    public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(CreateDbContext());
-    }
 }
 
 /// <summary>

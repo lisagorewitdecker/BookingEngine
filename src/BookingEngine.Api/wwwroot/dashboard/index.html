@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Tenant booking and resource dashboard">
+    <title>BookingEngine Dashboard</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/lib/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/dashboard/dashboard.css">
+</head>
+<body class="bg-body-tertiary">
+<main class="container py-4 py-lg-5">
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <p class="text-uppercase small fw-semibold text-primary mb-1">BookingEngine</p>
+            <h1 class="h2 mb-0">Tenant dashboard</h1>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <span id="live-status" class="badge text-bg-secondary">Not connected</span>
+            <button id="sign-out" class="btn btn-outline-secondary btn-sm d-none" type="button">Sign out</button>
+        </div>
+    </header>
+
+    <section id="sign-in-panel" class="card shadow-sm mx-auto dashboard-sign-in">
+        <div class="card-body p-4">
+            <h2 class="h4">Sign in</h2>
+            <p class="text-body-secondary">Paste a short-lived access token issued for an active tenant member. The tenant is read from the token.</p>
+            <form id="sign-in-form" class="vstack gap-3">
+                <div>
+                    <label class="form-label" for="access-token">Access token</label>
+                    <textarea class="form-control font-monospace" id="access-token" name="accessToken" rows="3" required></textarea>
+                </div>
+                <button class="btn btn-primary" type="submit">Continue</button>
+                <p id="sign-in-error" class="text-danger mb-0" role="alert"></p>
+            </form>
+        </div>
+    </section>
+
+    <section id="dashboard-panel" class="d-none">
+        <div class="card shadow-sm mb-4">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h2 id="tenant-name" class="h4 mb-1"></h2>
+                    <p id="tenant-description" class="text-body-secondary mb-0"></p>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span id="token-expiry" class="badge text-bg-secondary"></span>
+                    <span id="member-role" class="badge text-bg-info"></span>
+                </div>
+            </div>
+            <p id="session-message" class="text-body-secondary d-none px-3 pb-3 mb-0" role="status"></p>
+        </div>
+        <div id="token-warning" class="alert alert-warning d-none align-items-center justify-content-between gap-3" role="alert">
+            <span>Your access token is expiring soon. Replace it to stay signed in.</span>
+            <button id="use-new-token" class="btn btn-warning btn-sm text-nowrap" type="button">Use a new token</button>
+        </div>
+
+        <ul class="nav nav-tabs mb-3" id="dashboard-tabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="bookings-tab" data-bs-toggle="tab" data-bs-target="#bookings-pane" type="button" role="tab">Bookings</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="resources-tab" data-bs-toggle="tab" data-bs-target="#resources-pane" type="button" role="tab">Resources</button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+            <section class="tab-pane fade show active" id="bookings-pane" role="tabpanel" aria-labelledby="bookings-tab" tabindex="0">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                            <h2 class="h4 mb-0">Bookings</h2>
+                            <button id="refresh-bookings" class="btn btn-outline-primary btn-sm" type="button">Refresh</button>
+                        </div>
+                        <form id="booking-filters" class="row g-2 align-items-end mb-3">
+                            <div class="col-6 col-lg-3">
+                                <label class="form-label" for="filter-from">From</label>
+                                <input class="form-control" id="filter-from" type="date">
+                            </div>
+                            <div class="col-6 col-lg-3">
+                                <label class="form-label" for="filter-to">To</label>
+                                <input class="form-control" id="filter-to" type="date">
+                            </div>
+                            <div class="col-6 col-lg-2">
+                                <label class="form-label" for="filter-status">Status</label>
+                                <select class="form-select" id="filter-status">
+                                    <option value="">All</option>
+                                    <option>Pending</option>
+                                    <option>Confirmed</option>
+                                    <option>Cancelled</option>
+                                    <option>Completed</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-lg-3">
+                                <label class="form-label" for="filter-resource">Resource</label>
+                                <select class="form-select" id="filter-resource"><option value="">All resources</option></select>
+                            </div>
+                            <div class="col-12 col-lg-1 d-grid">
+                                <button class="btn btn-primary" type="submit">Apply</button>
+                            </div>
+                        </form>
+                        <p id="bookings-message" class="text-body-secondary" role="status"></p>
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead><tr><th>Start</th><th>Resource</th><th>Customer</th><th>Status</th><th>Ends</th><th></th></tr></thead>
+                                <tbody id="bookings-table"></tbody>
+                            </table>
+                        </div>
+                        <div class="d-flex justify-content-center">
+                            <button id="load-more-bookings" class="btn btn-outline-primary d-none" type="button">Load more</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tab-pane fade" id="resources-pane" role="tabpanel" aria-labelledby="resources-tab" tabindex="0">
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                            <div>
+                                <h2 class="h4 mb-1">Resources</h2>
+                                <p class="text-body-secondary mb-0">Weekly availability uses the tenant's local timezone.</p>
+                            </div>
+                            <button id="add-resource" class="btn btn-primary d-none" type="button">Add resource</button>
+                        </div>
+                        <p id="resources-message" class="text-body-secondary" role="status"></p>
+                        <div id="resources-list" class="vstack gap-3"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </section>
+</main>
+
+<div class="modal fade" id="cancel-modal" tabindex="-1" aria-labelledby="cancel-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="cancel-form" class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="cancel-title">Cancel booking</h2>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="cancel-reason">Reason</label>
+                <textarea class="form-control" id="cancel-reason" maxlength="500" required></textarea>
+                <p class="small text-body-secondary mt-2 mb-0">Bookings may be cancelled until their start time.</p>
+                <p id="cancel-error" class="text-danger mt-2 mb-0" role="alert"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Keep booking</button>
+                <button class="btn btn-danger" type="submit">Cancel booking</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="resource-modal" tabindex="-1" aria-labelledby="resource-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="resource-form" class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="resource-title">Add resource</h2>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body vstack gap-3">
+                <input id="resource-id" type="hidden">
+                <div><label class="form-label" for="resource-name">Name</label><input class="form-control" id="resource-name" maxlength="120" required></div>
+                <div><label class="form-label" for="resource-type">Type</label><select class="form-select" id="resource-type"><option>Room</option><option>Equipment</option><option>Specialist</option></select></div>
+                <div><label class="form-label" for="resource-capacity">Capacity</label><input class="form-control" id="resource-capacity" type="number" min="1" value="1" required></div>
+                <div><label class="form-label" for="resource-buffer">Buffer after (minutes)</label><input class="form-control" id="resource-buffer" type="number" min="0" value="0" required></div>
+                <div class="form-check"><input class="form-check-input" id="resource-active" type="checkbox" checked><label class="form-check-label" for="resource-active">Active</label></div>
+                <p id="resource-error" class="text-danger mb-0" role="alert"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
+                <button id="save-resource" class="btn btn-primary" type="submit">Save resource</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="replace-token-modal" tabindex="-1" aria-labelledby="replace-token-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="replace-token-form" class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="replace-token-title">Use a new token</h2>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="replacement-token">Access token</label>
+                <textarea class="form-control font-monospace" id="replacement-token" rows="4" required></textarea>
+                <p id="replacement-token-error" class="text-danger mt-2 mb-0" role="alert"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" type="submit">Validate and replace</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="availability-modal" tabindex="-1" aria-labelledby="availability-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form id="availability-form" class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="availability-title">Weekly availability</h2>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input id="availability-resource-id" type="hidden">
+                <div id="availability-days" class="vstack gap-2"></div>
+                <p id="availability-error" class="text-danger mt-3 mb-0" role="alert"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
+                <button class="btn btn-primary" type="submit">Replace schedule</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="/lib/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/lib/signalr/signalr.min.js"></script>
+<script src="/dashboard/dashboard.js" defer></script>
+</body>
+</html>

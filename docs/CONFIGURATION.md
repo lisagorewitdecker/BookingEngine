@@ -4,7 +4,7 @@
 
 ### Environment Variables
 
-#### ASPNETCORE Configuration
+#### ASP.NET CORE Configuration
 ```
 ASPNETCORE_ENVIRONMENT=Development
 ASPNETCORE_URLS=http://+:8080
@@ -14,7 +14,7 @@ ASPNETCORE_LOGGING__LOGLEVEL__MICROSOFT=Warning
 
 #### Database Connection
 ```
-ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;
+ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=<from-booking-engine-db-secret>;
 ```
 
 #### Kubernetes-Specific
@@ -27,41 +27,58 @@ DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
 
 ### Database Credentials
 
-**Current Defaults** (in `k8s-deployment.yaml`):
-```yaml
-postgres-user: "<DB_USER>"
-postgres-password: "<DB_PASSWORD>"
-postgres-db: "booking_engine"
-connection-string: "Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;"
-```
+The `booking-engine-db-secret` Secret is provisioned out of band and is not defined in `k8s-deployment.yaml`. It must contain `postgres-user`, `postgres-password`, `postgres-db`, and `connection-string`. Use a generated password for a new database and an approved secret manager on shared or real clusters.
 
-### Updating Secrets
+### Provisioning a Secret for a New Database
 
 ```bash
-# 1. Create new secret
+DB_PASSWORD="$(openssl rand -hex 24)"
 kubectl create secret generic booking-engine-db-secret \
-  --from-literal=postgres-user="<DB_USER>" \
-  --from-literal=postgres-password="<DB_PASSWORD>" \
+  --from-literal=postgres-user=booking_user \
+  --from-literal=postgres-password="${DB_PASSWORD}" \
   --from-literal=postgres-db="booking_engine" \
-  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=<DB_USER>;Password=<DB_PASSWORD>;" \
+  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=${DB_PASSWORD};" \
   --namespace=booking-engine \
   --dry-run=client \
   -o yaml | kubectl apply -f -
+unset DB_PASSWORD
 
-# 2. Restart pods to pick up new secrets
-kubectl rollout restart deployment/booking-engine -n booking-engine
-kubectl rollout restart statefulset/postgres -n booking-engine
-
-# 3. Verify (safe checks only)
-# WARNING: Do NOT run secret-revealing commands (e.g., `kubectl get secret ... -o yaml/json`)
-# in automated scripts, CI, or LLM/agent tool mode. Run verification manually and avoid printing secret values.
-
-# Confirm the secret exists (metadata only)
-kubectl get secret booking-engine-db-secret -n booking-engine
-
-# Confirm expected keys are present without printing values
-kubectl get secret booking-engine-db-secret -n booking-engine -o jsonpath='{.data}' | jq 'keys'
+# List key names only; do not print Secret values.
+kubectl get secret booking-engine-db-secret -n booking-engine \
+  -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 ```
+
+The old example password `booking_password` is present in git history and must not be reused on a real cluster.
+
+### Administrative API Key
+
+The optional `booking-engine-secrets/admin-api-key` Secret key maps to `Admin:ApiKey` through the `Admin__ApiKey` environment variable. It enables the key-protected `/admin` provisioning routes and must contain at least 32 bytes. If it is absent, `/admin` returns 401; if it is configured with fewer than 32 bytes, API startup fails. `deploy.sh` warns when this optional key is absent but does not block deployments.
+
+Keep the key in an approved secret manager and use the bootstrap script over a loopback-only `kubectl port-forward`; `/admin` is blocked by the public Ingress. When rotating the key, update the Secret through the secret manager and restart the API Deployment so all replicas load the new value. The old key is rejected as soon as the new pods replace the old ones.
+
+### Rotating an Initialized Database Password
+
+PostgreSQL only uses `POSTGRES_PASSWORD` when initializing an empty data directory; changing the Kubernetes Secret alone does not change the stored role password. Generate a new password, update the PostgreSQL role, update the Secret, and restart both application Deployments:
+
+```bash
+DB_PASSWORD="$(openssl rand -hex 24)"
+kubectl exec -n booking-engine postgres-0 -- \
+  psql -U booking_user -d booking_engine \
+  -c "ALTER ROLE booking_user WITH PASSWORD '${DB_PASSWORD}';"
+kubectl create secret generic booking-engine-db-secret \
+  --from-literal=postgres-user=booking_user \
+  --from-literal=postgres-password="${DB_PASSWORD}" \
+  --from-literal=postgres-db=booking_engine \
+  --from-literal=connection-string="Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=${DB_PASSWORD};" \
+  --namespace=booking-engine --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout restart deployment/booking-engine -n booking-engine
+kubectl rollout restart deployment/booking-engine-worker -n booking-engine
+kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
+kubectl rollout status deployment/booking-engine-worker -n booking-engine --timeout=5m
+unset DB_PASSWORD
+```
+
+Do not restart the PostgreSQL StatefulSet just to rotate this Secret. On a database that has already initialized, restarting the container with a different Secret value will not update PostgreSQL's stored password.
 
 ### Best Practices for Secrets
 
@@ -72,10 +89,7 @@ kubectl get secret booking-engine-db-secret -n booking-engine -o jsonpath='{.dat
 - ✅ Restrict RBAC access to secrets
 - ✅ Audit secret access
 
-**Example Strong Password**:
-```
-P@ssw0rd_2026_K8s_B00k1ng!Engine
-```
+Generate a unique password for each database rather than copying an example value.
 
 ## Resource Configuration
 
@@ -252,7 +266,7 @@ app.MapGet("/health/live", async (AppDbContext db) =>
 ### Ingress
 - **Host**: booking-engine.local
 - **TLS**: Configured but needs certificate (staging by default)
-- **Path**: / (all paths)
+- **Paths**: booking traffic uses `/`; `/admin` and `/internal` route to a selector-less Service with no endpoints
 
 ### Local Testing
 
@@ -308,45 +322,22 @@ kubectl set env deployment/booking-engine \
 ## Persistence Configuration
 
 ### Current Setup
-- **Storage Type**: emptyDir
-- **Lifespan**: Pod lifecycle (lost on restart)
-- **Use Case**: Temporary files only
+- **Manifest storage**: 5Gi `ReadWriteOnce` PVC from the StatefulSet's `volumeClaimTemplates`
+- **PVC**: `postgres-data-postgres-0` (uses the cluster's default StorageClass)
+- **Lifespan**: Retained when the StatefulSet or workloads are removed; deleting the PVC or namespace deletes the claim
 
-### For Persistent Storage
+The local `docker-desktop` StatefulSet was recreated on 2026-11-30 and now uses the PVC. A cluster that still runs the old `emptyDir` StatefulSet needs the one-time recreation documented below; changing the manifest alone does not migrate it.
 
-Create PVC (from local storage):
-```yaml
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: postgres-pv
-spec:
-  capacity:
-    storage: 10Gi
-  accessModes:
-    - ReadWriteOnce
-  hostPath:
-    path: /data/postgres
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: postgres-pvc
-  namespace: booking-engine
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10Gi
-```
+The local `standard` StorageClass uses the `local-path` provisioner with reclaim policy `Delete`. Configure backups and an appropriate StorageClass/retention policy for real clusters.
 
-Then update `k8s-deployment.yaml`:
-```yaml
-volumes:
-- name: postgres-data
-  persistentVolumeClaim:
-    claimName: postgres-pvc
+### One-Time StatefulSet Recreation
+
+The `volumeClaimTemplates` field is immutable on an existing StatefulSet. The first rollout from the old `emptyDir` manifest requires deleting the old `postgres` StatefulSet before running `deploy.sh`; this removes the old pod and its `emptyDir` data. The deployment script detects this and stops before building images. The new StatefulSet creates `postgres-data-postgres-0` automatically.
+
+```bash
+kubectl delete statefulset postgres -n booking-engine
+./deploy.sh prod-YYYYMMDD-N
+kubectl get pvc postgres-data-postgres-0 -n booking-engine
 ```
 
 ## Environment-Specific Configurations
@@ -419,10 +410,10 @@ kubectl exec -it -n booking-engine <pod-name> -- \
   psql -h postgres-service -U booking_user -d booking_engine -c "SELECT 1;"
 ```
 
-2. Verify secret exists and expected key is present (without printing secret values):
+2. Verify the Secret exists and list key names only (avoid exposing values):
 ```bash
-kubectl get secret booking-engine-db-secret -n booking-engine -o name
-kubectl get secret booking-engine-db-secret -n booking-engine -o jsonpath='{range $k, $v := .data}{$k}{"\n"}{end}'
+kubectl get secret booking-engine-db-secret -n booking-engine \
+  -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 ```
 
 3. Check PostgreSQL logs:
@@ -433,7 +424,7 @@ kubectl logs -n booking-engine postgres-0
 ## Configuration Files Location
 
 ```
-/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/
+.
 
 ├── k8s-deployment.yaml          # Main configuration
 ├── k8s-ingress-hpa.yaml         # Ingress and autoscaling
@@ -452,7 +443,7 @@ kubectl logs -n booking-engine postgres-0
 ✅ Use meaningful environment variable names
 ✅ Document all configuration options
 ✅ Version control Kubernetes manifests (except secrets)
-✅ Use kustomize or Helm for environment-specific configurations
+✅ Use Kustomize or Helm for environment-specific configurations
 ✅ Regularly review and update configurations
 ✅ Monitor resource usage and adjust limits accordingly
 

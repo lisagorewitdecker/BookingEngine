@@ -7,23 +7,23 @@ A new **dynamic membership verification service** has been added to your Booking
 ## Key Files
 
 ### New Service Interface
-**[ITenantMembershipService.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Tenancy/ITenantMembershipService.cs)**
+**[ITenantMembershipService.cs](../src/BookingEngine.Api/Common/Tenancy/ITenantMembershipService.cs)**
 - Defines the contract for membership verification
 - Two verification modes: claims-based (fast) and database-based (dynamic)
 
 ### Service Implementation
-**[TenantMembershipService.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)**
+**[TenantMembershipService.cs](../src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)**
 - Production implementation using EF Core and DbContextFactory
 - Reusable tenant ID parsing logic (JSON arrays, comma/space-delimited values)
 
 ### Updated Hub
-**[BookingsHub.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs)**
+**[BookingsHub.cs](../src/BookingEngine.Api/Hubs/BookingsHub.cs)**
 - Injected ITenantMembershipService for membership checks
 - Enhanced `JoinTenantGroup` with optional database verification
 - Maintains backward compatibility with existing claim-based access control
 
 ### Updated Configuration
-**[Program.cs](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Program.cs)**
+**[Program.cs](../src/BookingEngine.Api/Program.cs)**
 - Registered ITenantMembershipService as scoped service
 - Added DbContextFactory for creating temporary database connections
 

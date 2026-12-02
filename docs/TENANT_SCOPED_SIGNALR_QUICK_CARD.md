@@ -158,7 +158,7 @@ await conn2.start();
 **Create Booking (Terminal 3):**
 ```bash
 # For Tenant-123
-curl -X POST https://localhost:7046/api/bookings/create \
+curl -X POST https://localhost:7046/api/bookings \
   -H "X-Tenant-Id: 550e8400-e29b-41d4-a716-446655440000" \
   -H "Content-Type: application/json" \
   -d '{

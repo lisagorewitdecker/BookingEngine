@@ -2,16 +2,17 @@
 
 ## 📦 Deployment Package Contents
 
-Your BookingEngine application is fully configured for Kubernetes deployment to a Development environment.
+The checked-in manifest runs BookingEngine in the `Production` environment and supports local `docker-desktop` iteration plus real-cluster preparation. PostgreSQL credentials are provisioned out of band and the live local cluster uses a PVC. First-use tenant/resource/member provisioning is available through the key-protected `/admin` API and `scripts/bootstrap-tenant.sh`. A real deployment also needs approved secret management, backups, and target-cluster registry, ingress/TLS, and metrics configuration.
 
 ### Generated Artifacts
 
-#### 1. **Container Image**
+#### 1. **Container Images**
 - **Dockerfile** - Multi-stage Docker build
   - Compiles .NET 11 application
   - Publishes optimized release binaries
   - Runtime: aspnet:11.0 base image
   - Includes health checks and diagnostics
+- **.dockerignore** - Excludes host build output, local secrets/runtime files, and docs/tests/scripts from both image build contexts
 
 #### 2. **Kubernetes Manifests**
 
@@ -21,13 +22,13 @@ Your BookingEngine application is fully configured for Kubernetes deployment to 
 - BookingEngine API Deployment (2 replicas)
 - Service for internal routing (ClusterIP)
 - ConfigMap for application configuration
-- Secret for database credentials
+- PostgreSQL Secret is provisioned out of band (not included in the manifest)
 - ServiceAccount & RBAC
 
 **k8s-ingress-hpa.yaml** - Advanced Features
 - Ingress Controller integration (NGINX)
 - Hostname: `booking-engine.local`
-- TLS support (staging certificates)
+- TLS configuration requires an installed ingress controller and certificate issuer; neither is supplied by the local cluster by default
 - Horizontal Pod Autoscaler (2-5 replicas)
   - CPU target: 70%
   - Memory target: 80%
@@ -37,10 +38,10 @@ Your BookingEngine application is fully configured for Kubernetes deployment to 
 
 **deploy.sh** - Automated Deployment
 ```bash
-./deploy.sh [version]
+./deploy.sh prod-YYYYMMDD-N
 ```
-- Builds Docker image
-- Pushes to registry
+- Builds and pushes `booking-engine-api` and `booking-engine-worker` with the supplied versioned tag plus `latest` aliases
+- Renders both core manifest image references to the requested registry/tag before applying the manifest
 - Creates namespace
 - Applies all manifests
 - Waits for rollout
@@ -50,9 +51,9 @@ Your BookingEngine application is fully configured for Kubernetes deployment to 
 ```bash
 ./undeploy.sh
 ```
-- Scales down deployment
-- Deletes resources safely
-- Preserves namespace for redeployment
+- Deletes workload resources while preserving the namespace, the externally provisioned `booking-engine-secrets`, and `booking-engine-db-secret`
+- `--purge-secrets` also deletes both Secrets; `--purge-namespace` also deletes the namespace
+- PostgreSQL PVC and data are retained when workloads are removed; deleting the namespace or PVC removes the claim
 
 #### 4. **Documentation**
 
@@ -62,6 +63,7 @@ Your BookingEngine application is fully configured for Kubernetes deployment to 
 | **KUBERNETES_DEPLOYMENT.md** | Complete reference | DevOps engineers |
 | **DEPLOYMENT_CHECKLIST.md** | Verification steps | QA/Testing teams |
 | **CONFIGURATION.md** | Settings reference | Configuration managers |
+| **FIRST_USE_PROVISIONING.md** | Admin API, tenant bootstrap, token claims, and rollout steps | Operators |
 | **README.md** (this file) | Package overview | Everyone |
 
 ---
@@ -82,8 +84,14 @@ docker --version
 # Navigate to project root
 cd BookingEngine
 
-# Run deployment
-./deploy.sh
+# Before deploying, provision booking-engine-secrets with the required keys described
+# in KUBERNETES_DEPLOYMENT.md and optional admin-api-key if using /admin. Use a secret
+# manager for real clusters.
+# Also provision booking-engine-db-secret with its four required keys; see the guide
+# for a generated password command and the one-time StatefulSet recreation warning.
+
+# Use a unique versioned tag; localhost:5000 is the default registry
+./deploy.sh prod-20261130-1
 ```
 
 ### Verify
@@ -167,14 +175,13 @@ kubectl port-forward -n booking-engine svc/booking-engine-service 8080:80
 ### Database
 - **Engine**: PostgreSQL 16
 - **Connection**: Internal service (postgres-service:5432)
-- **Credentials**: 
-  - User: `booking_user`
-  - Password: `booking_password` (changeable)
+- **Credentials**: supplied through the out-of-band `booking-engine-db-secret`
+  - User: `booking_user` (configurable)
   - Database: `booking_engine`
 
 ### Application
 - **Port**: 8080 (internal), 80 (external via service)
-- **Environment**: Development
+- **Environment**: Production (`ASPNETCORE_ENVIRONMENT` and `DOTNET_ENVIRONMENT`)
 - **Framework**: .NET 11 (ASP.NET Core)
 - **API Endpoint**: /api/availability/slots
 
@@ -196,7 +203,7 @@ kubectl port-forward -n booking-engine svc/booking-engine-service 8080:80
 
 ### For Quick Deployment
 1. Read: **DEPLOYMENT_SUMMARY.md** (5 min)
-2. Run: `./deploy.sh`
+2. Run: `./deploy.sh prod-YYYYMMDD-N` (the tag is required)
 3. Verify with checklists
 
 ### For Complete Understanding
@@ -231,13 +238,8 @@ psql -h localhost -U booking_user -d booking_engine
 
 ### Update Application
 ```bash
-docker build -t booking-engine:v1.1.0 .
-docker tag booking-engine:v1.1.0 localhost:5000/booking-engine:v1.1.0
-docker push localhost:5000/booking-engine:v1.1.0
-
-kubectl set image deployment/booking-engine \
-  booking-engine=localhost:5000/booking-engine:v1.1.0 \
-  -n booking-engine
+# Build, push, and roll out API and worker together with a fresh versioned tag
+./deploy.sh prod-20261130-2
 ```
 
 ### Scale Manually
@@ -252,8 +254,9 @@ kubectl get hpa -n booking-engine -w
 
 ### Delete Deployment
 ```bash
-kubectl delete namespace booking-engine
+./undeploy.sh
 ```
+This keeps the namespace, both externally provisioned Secrets, and the PostgreSQL PVC/data. Pass `--purge-secrets` to also delete both Secrets, or `--purge-namespace` to delete the PVC and its data too. After a secrets-only purge, the database Secret must use the password already stored in PostgreSQL unless you rotate the role.
 
 ---
 
@@ -268,10 +271,10 @@ Default configuration uses `localhost:5000` (Kubernetes Docker Desktop).
 - For private registries, configure ImagePullSecret
 
 ### Database Persistence
-Current setup uses `emptyDir` (ephemeral storage).
-- Data is lost when pod restarts
-- For production, replace with PersistentVolumeClaim
-- See CONFIGURATION.md for PVC setup
+PostgreSQL uses the `postgres-data-postgres-0` PVC (5Gi, `ReadWriteOnce`).
+- Normal StatefulSet removal and `./undeploy.sh` retain the PVC and data
+- Deleting the PVC or namespace removes the claim; the local StorageClass reclaim policy is `Delete`
+- Configure backups, restore testing, and a production StorageClass; see `CONFIGURATION.md`
 
 ### Ingress Controller
 Requires NGINX Ingress Controller to be installed.
@@ -383,7 +386,7 @@ BookingEngine/
 
 ### For Kubernetes Beginners
 1. Start with DEPLOYMENT_SUMMARY.md
-2. Run automated deployment: `./deploy.sh`
+2. Run automated deployment: `./deploy.sh prod-YYYYMMDD-N` (the tag is required)
 3. Explore: `kubectl get all -n booking-engine`
 
 ### For DevOps Engineers
@@ -400,8 +403,8 @@ BookingEngine/
 
 ---
 
-**Package Generated**: 2026-11-20T15:50:02Z
-**Target Environment**: Kubernetes Development
+**Runtime Environment**: `Production` (`ASPNETCORE_ENVIRONMENT` and `DOTNET_ENVIRONMENT`)
+**Local Target**: `docker-desktop` with `localhost:5000` by default
 **Application**: BookingEngine (.NET 11)
 **Database**: PostgreSQL 16
 

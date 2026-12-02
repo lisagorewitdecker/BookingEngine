@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Book a time slot | BookingEngine</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="booking.css">
+  <script src="../lib/signalr/signalr.min.js" defer></script>
+  <script src="booking.js" defer></script>
+</head>
+<body>
+  <main class="page-shell">
+    <nav id="dashboard-navigation" class="page-navigation" aria-label="Page navigation" hidden>
+      <a id="dashboard-link" class="dashboard-link" href="/dashboard/">Back to dashboard</a>
+    </nav>
+    <section class="booking-card" aria-labelledby="booking-heading">
+      <header class="page-header">
+        <p class="eyebrow">BookingEngine</p>
+        <h1 id="booking-heading">Book a time slot</h1>
+        <p id="resource-description" class="resource-description"></p>
+      </header>
+
+      <p class="connection-status" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="live-sync-status">Connecting to live availability updates…</span>
+      </p>
+
+      <div id="availability-announcements" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+      <div id="form-error-banner" class="form-error-banner" role="alert" aria-live="assertive" aria-atomic="true" tabindex="-1" hidden></div>
+      <p id="booking-success" class="booking-success" role="status" aria-live="polite" hidden></p>
+
+      <form id="booking-form" novalidate>
+        <fieldset id="slot-fieldset" class="slot-group" aria-describedby="slot-group-hint slot-error" tabindex="-1">
+          <legend id="slot-legend">Select a time slot</legend>
+          <p id="slot-group-hint" class="field-hint">
+            Use the arrow keys to move between available slots. Booked slots cannot be selected.
+          </p>
+          <div id="slot-grid" class="slot-grid"></div>
+          <p id="slot-empty" class="field-hint" hidden>No available time slots were found for this date.</p>
+          <p id="slot-error" class="field-error" hidden></p>
+        </fieldset>
+
+        <div class="field">
+          <label for="customer-email">Confirmation email</label>
+          <input
+            id="customer-email"
+            name="customerEmail"
+            type="email"
+            autocomplete="email"
+            required
+            aria-describedby="email-hint">
+          <p id="email-hint" class="field-hint">We send booking details to this address.</p>
+          <p id="email-error" class="field-error" hidden></p>
+        </div>
+
+        <button id="submit-booking-btn" type="submit" class="btn-primary" aria-disabled="false">
+          Reserve selected slot
+        </button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

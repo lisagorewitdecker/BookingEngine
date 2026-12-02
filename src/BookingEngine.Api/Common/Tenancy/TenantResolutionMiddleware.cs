@@ -19,11 +19,14 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
         {
             if (!Guid.TryParse(rawTenantId, out var parsedTenantId) || parsedTenantId == Guid.Empty)
             {
-                await WriteProblemAsync(
-                    httpContext,
-                    StatusCodes.Status400BadRequest,
-                    "Invalid Tenant Identifier",
-                    $"Header '{TenantHeaderName}' must be a valid non-empty GUID.");
+                httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid Tenant Identifier",
+                    Detail = $"Header '{TenantHeaderName}' must be a valid non-empty GUID.",
+                    Instance = $"{httpContext.Request.Method} {httpContext.Request.Path}"
+                }, cancellationToken: httpContext.RequestAborted);
                 return;
             }
 
@@ -36,11 +39,14 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
 
             if (tenant is null)
             {
-                await WriteProblemAsync(
-                    httpContext,
-                    StatusCodes.Status404NotFound,
-                    "Tenant Not Found",
-                    $"No tenant exists with ID '{parsedTenantId}'.");
+                httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+                await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Tenant Not Found",
+                    Detail = $"No tenant exists with ID '{parsedTenantId}'.",
+                    Instance = $"{httpContext.Request.Method} {httpContext.Request.Path}"
+                }, cancellationToken: httpContext.RequestAborted);
                 return;
             }
 
@@ -64,21 +70,5 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
         }
 
         return null;
-    }
-
-    private static async Task WriteProblemAsync(
-        HttpContext context,
-        int statusCode,
-        string title,
-        string detail)
-    {
-        context.Response.StatusCode = statusCode;
-        await context.Response.WriteAsJsonAsync(new ProblemDetails
-        {
-            Status = statusCode,
-            Title = title,
-            Detail = detail,
-            Instance = $"{context.Request.Method} {context.Request.Path}"
-        });
     }
 }

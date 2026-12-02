@@ -28,7 +28,7 @@ Connected Clients (Only in that tenant's group)
 
 ## 1. Domain Events with Tenant Context
 
-### File: [`src/BookingEngine.Api/Common/Domain/BookingEvents.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/BookingEvents.cs)
+### File: [`src/BookingEngine.Api/Common/Domain/BookingEvents.cs`](../src/BookingEngine.Api/Common/Domain/BookingEvents.cs)
 
 **All domain events include `TenantId`:**
 
@@ -67,7 +67,7 @@ public sealed record BookingCancelledEvent(
 
 ## 2. Outbox Interceptor - TenantId Capture
 
-### File: [`src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs)
+### File: [`src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs`](../src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs)
 
 **Extracts TenantId from ITenantEntity aggregates:**
 
@@ -101,7 +101,7 @@ var outboxMessages = dbContext.ChangeTracker
 
 ## 3. Outbox Message Schema
 
-### File: [`src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs)
+### File: [`src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs`](../src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs)
 
 ```csharp
 public sealed class OutboxMessage
@@ -137,7 +137,7 @@ CREATE TABLE outbox_messages (
 
 ## 4. BookingsHub - Tenant Group Management
 
-### File: [`src/BookingEngine.Api/Hubs/BookingsHub.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs)
+### File: [`src/BookingEngine.Api/Hubs/BookingsHub.cs`](../src/BookingEngine.Api/Hubs/BookingsHub.cs)
 
 **Deterministic tenant group naming:**
 
@@ -204,7 +204,7 @@ public sealed class BookingsHub : Hub
 
 ## 5. BookingUpdateMessage - DTO with TenantId
 
-### File: [`src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs)
+### File: [`src/BookingEngine.Api/Contracts/OutboxBroadcastRequest.cs`](../src/BookingEngine.Api/Contracts/OutboxBroadcastRequest.cs)
 
 ```csharp
 /// <summary>
@@ -230,7 +230,7 @@ public sealed record BookingUpdateMessage(
 
 ## 6. OutboxProcessorWorker - Tenant-Aware Broadcasting
 
-### File: [`src/BookingEngine.Worker/OutboxProcessorWorker.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs)
+### File: [`src/BookingEngine.Worker/OutboxProcessorWorker.cs`](../src/BookingEngine.Worker/OutboxProcessorWorker.cs)
 
 **Polling and Publishing with TenantId:**
 
@@ -521,8 +521,8 @@ The BookingEngine system **fully implements tenant-scoped SignalR broadcasts**. 
 
 ## References
 
-- **Domain Events:** [`BookingEvents.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/BookingEvents.cs)
-- **Interceptor:** [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs)
-- **Hub:** [`BookingsHub.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs)
-- **Worker:** [`OutboxProcessorWorker.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs)
-- **DTO:** [`BookingUpdateMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs)
+- **Domain Events:** [`BookingEvents.cs`](../src/BookingEngine.Api/Common/Domain/BookingEvents.cs)
+- **Interceptor:** [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](../src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs)
+- **Hub:** [`BookingsHub.cs`](../src/BookingEngine.Api/Hubs/BookingsHub.cs)
+- **Worker:** [`OutboxProcessorWorker.cs`](../src/BookingEngine.Worker/OutboxProcessorWorker.cs)
+- **DTO:** [`OutboxBroadcastRequest.cs`](../src/BookingEngine.Api/Contracts/OutboxBroadcastRequest.cs)

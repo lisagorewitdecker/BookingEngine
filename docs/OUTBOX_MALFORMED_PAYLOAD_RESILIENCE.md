@@ -15,7 +15,7 @@ The `OutboxProcessorWorker` polls the `outbox_messages` table for unprocessed ev
 
 ### 1. JSON Validation & Error Handling
 
-**File**: [OutboxProcessorWorker.cs](src/BookingEngine.Worker/OutboxProcessorWorker.cs)
+**File**: [OutboxProcessorWorker.cs](../src/BookingEngine.Worker/OutboxProcessorWorker.cs)
 
 The `ProcessBatchAsync` method now wraps JSON parsing in a try-catch block:
 
@@ -65,41 +65,37 @@ catch (Exception ex)
 
 ### 2. Testability via IOutboxBroadcaster Interface
 
-**File**: [IOutboxBroadcaster.cs](src/BookingEngine.Worker/IOutboxBroadcaster.cs)
+**File**: [IOutboxBroadcaster.cs](../src/BookingEngine.Worker/Outbox/IOutboxBroadcaster.cs)
 
-A new interface abstracts the SignalR broadcast mechanism for easier testing:
+A broadcaster abstraction lets worker tests substitute a fake without calling the API:
 
 ```csharp
 public interface IOutboxBroadcaster
 {
-    Task BroadcastAsync(BookingUpdateMessage message, CancellationToken cancellationToken);
+    Task BroadcastAsync(OutboxBroadcastRequest request, CancellationToken cancellationToken);
 }
 ```
 
-**File**: [SignalROutboxBroadcaster.cs](src/BookingEngine.Worker/SignalROutboxBroadcaster.cs)
+**File**: [ApiOutboxBroadcaster.cs](../src/BookingEngine.Worker/Outbox/ApiOutboxBroadcaster.cs)
 
-The implementation wraps the HubConnection:
+The current implementation posts the broadcast request to the API's internal endpoint with the configured API key:
 
 ```csharp
-public sealed class SignalROutboxBroadcaster : IOutboxBroadcaster
+using var message = new HttpRequestMessage(HttpMethod.Post, "/internal/outbox/broadcast")
 {
-    private readonly HubConnection _hubConnection;
+    Content = JsonContent.Create(request)
+};
+message.Headers.Add(HeaderName, options.Value.ApiKey);
 
-    public async Task BroadcastAsync(BookingUpdateMessage message, CancellationToken cancellationToken)
-    {
-        await _hubConnection.InvokeAsync(
-            BookingsHub.PublishMethodName,
-            message,
-            cancellationToken);
-    }
-}
+using var response = await httpClient.SendAsync(message, cancellationToken);
+response.EnsureSuccessStatusCode();
 ```
 
 This allows unit tests to mock the broadcaster and verify error handling without a real SignalR connection.
 
 ### 3. Comprehensive Unit Tests
 
-**File**: [OutboxProcessorWorkerMalformedPayloadTests.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/tests/BookingEngine.UnitTests/OutboxProcessorWorkerMalformedPayloadTests.cs)
+**File**: [OutboxProcessorWorkerMalformedPayloadTests.cs](../tests/BookingEngine.UnitTests/OutboxProcessorWorkerMalformedPayloadTests.cs)
 
 #### Test Coverage
 

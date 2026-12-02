@@ -23,4 +23,7 @@ public sealed record BookingCancelledEvent(
     Guid BookingId,
     Guid TenantId,
     Guid ResourceId,
-    string Reason) : IDomainEvent;
+    DateTime StartUtc,
+    DateTime EndUtc,
+    string Reason,
+    Guid CancelledByUserId) : IDomainEvent;

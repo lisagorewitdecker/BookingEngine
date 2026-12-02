@@ -93,6 +93,8 @@ docker push "${WORKER_IMAGE_NAME}:latest"
 echo "🚀 Deploying to Kubernetes..."
 
 echo "📋 Applying deployment configuration..."
+echo "🗑️ Removing the legacy Redis Deployment if present..."
+kubectl delete deployment/booking-engine-redis -n booking-engine --ignore-not-found
 kubectl apply -f - <<<"$RENDERED_MANIFEST"
 
 echo "🔗 Applying ingress and autoscaling configuration..."
@@ -100,7 +102,7 @@ kubectl apply -f k8s-ingress-hpa.yaml
 
 echo "⏳ Waiting for deployment to be ready..."
 kubectl rollout status statefulset/postgres -n booking-engine --timeout=5m
-kubectl rollout status deployment/booking-engine-redis -n booking-engine --timeout=5m
+kubectl rollout status statefulset/booking-engine-redis -n booking-engine --timeout=5m
 kubectl rollout status deployment/booking-engine -n booking-engine --timeout=5m
 kubectl rollout status deployment/booking-engine-worker -n booking-engine --timeout=5m
 

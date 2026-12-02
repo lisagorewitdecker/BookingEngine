@@ -16,7 +16,18 @@ From the repository root:
 dotnet run --project src/BookingEngine.AppHost
 ```
 
-PostgreSQL stores its data in the named Docker volume `bookingengine-postgres-data`, so the `bookingdb` database survives PostgreSQL container recreation. To reset local development data, stop the AppHost and remove the volume with `docker volume rm bookingengine-postgres-data`.
+### Local URLs
+
+| Purpose | URL | Notes |
+| --- | --- | --- |
+| Tenant dashboard | <https://localhost:7046/dashboard/> | The Aspire `api` resource also provides a **Tenant dashboard** link. |
+| Booking page | <https://localhost:7046/booking/?tenantId=d0fc74b9-73c3-4c84-8387-02dd5f63f134&resourceId=df35ed76-519b-44ef-a80e-853d5a9d0363&date=2026-12-02&slotMinutes=30> | The Aspire `api` resource also provides a **Booking page** link to `/booking/`. The sample IDs are from the current `bookingengine-postgres-data` volume and will change if it is reset; open a resource's **Open booking page** link in the dashboard for a current URL. |
+| API health | <https://localhost:7046/health> | The HTTP listener at <http://localhost:5011/> redirects to HTTPS. |
+| Aspire dashboard | <https://localhost:17173/> | This is the current AppHost dashboard port; Aspire can assign another port in a different launch configuration. Use the `api` resource links for app pages, not this dashboard's URL paths. |
+
+The named links appear in the Aspire dashboard after the AppHost is restarted.
+
+The local PostgreSQL and Redis containers use Aspire's persistent lifetime, so they keep running after the AppHost stops. PostgreSQL stores its data in the named Docker volume `bookingengine-postgres-data`, so the `bookingdb` database survives container recreation. To reset local development data, find the Postgres container with `docker ps -a --filter volume=bookingengine-postgres-data`, remove it with `docker rm -f <postgres-container-id>`, then remove the volume with `docker volume rm bookingengine-postgres-data`.
 
 The API and outbox worker retry transient PostgreSQL failures up to three times, with a five-second maximum delay. Booking creation verifies whether its row committed before retrying an ambiguous commit, so a saved booking is not reported as a slot conflict; availability replacement repeats the full replacement transaction, and the worker retries its current batch.
 
@@ -30,7 +41,7 @@ Open `https://localhost:7046/booking/` with the development tenant and resource 
 https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid>&date=2026-11-28&slotMinutes=30&resourceName=Test%20Meeting%20Room
 ```
 
-`date` is optional and defaults to today in the browser's local time zone. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required.
+`date` is optional and defaults to today in the browser's local time zone. `/bookings` redirects to `/booking/` and keeps the query string. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required.
 
 For this Development-only setup, create a short-lived unsigned JWT in the browser console and append it as a URL fragment. Replace the tenant ID with the same value used in the page URL:
 
@@ -56,6 +67,8 @@ https://localhost:7046/dashboard/#access_token=<url-encoded-jwt>
 The dashboard lists tenant bookings and resources, pages through bookings with **Load more**, and refreshes the first page when SignalR sends an update. Members can read; Admins can cancel bookings until their start time, create and edit/deactivate resources, and replace weekly availability. Cancellation is idempotent and records the reason, time and acting user. The API uses the role on the active membership row, not the token's `role` claim.
 
 Dashboard tokens stay in `sessionStorage` (or briefly in the URL fragment during sign-in, which the page removes). The page shows the time remaining from `exp` for display only, warns at five minutes, and lets a user validate and replace a token without losing filters or the active tab. Expiry or any 401 returns to sign-in; a 403 rechecks `/api/dashboard/session` and updates role-gated controls when the membership remains active. Member and token provisioning remain on the key-protected `/admin` API. Existing hub connections for deactivated members can continue until their token expires; use short token lifetimes, and the hub closes connections at authentication expiry. See [`docs/DASHBOARD.md`](docs/DASHBOARD.md) for routes and operational details.
+
+Open an active resource's **Open booking page** link from the dashboard to carry its tenant and resource IDs to the booking page; in the same tab, the member token enables live booking updates. The booking page provides a return link for signed-in members and for invalid booking URLs.
 
 Unsigned tokens are accepted only when the API runs in the `Development` environment **and** `Auth:AllowUnsignedDevTokens` is `true`. The AppHost (run mode only) and the API's `launchSettings.json` profiles set `Auth__AllowUnsignedDevTokens=true`; nothing else does. In that mode signature, issuer, audience and expiry are not checked, so it is not a real sign-in.
 

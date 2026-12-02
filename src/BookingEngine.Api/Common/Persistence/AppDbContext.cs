@@ -16,6 +16,7 @@ public sealed class AppDbContext(
     public DbSet<AvailabilitySchedule> AvailabilitySchedules => Set<AvailabilitySchedule>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<TenantMembership> TenantMemberships => Set<TenantMembership>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,7 +66,7 @@ public sealed class AppDbContext(
             builder.HasIndex(b => new { b.TenantId, b.IdempotencyKey }).IsUnique();
             
             // Prevent overlapping bookings for the same resource
-            builder.HasIndex(b => new { b.TenantId, b.ResourceId, b.StartUtc, b.EndUtc }).IsUnique();
+            builder.HasIndex(b => new { b.TenantId, b.ResourceId, b.StartUtc, b.EndUtc });
 
             builder.HasQueryFilter(b => b.TenantId == CurrentTenantId);
         });
@@ -73,13 +74,63 @@ public sealed class AppDbContext(
         // OutboxMessage Configuration
         modelBuilder.Entity<OutboxMessage>(builder =>
         {
+            builder.ToTable("outbox_messages");
             builder.HasKey(o => o.Id);
-            builder.Property(o => o.EventType).HasMaxLength(128).IsRequired();
-            builder.Property(o => o.Payload).HasColumnType("jsonb").IsRequired();
+            builder.Property(o => o.Id).HasColumnName("id");
+            builder.Property(o => o.TenantId).HasColumnName("tenant_id");
+            builder.Property(o => o.EventType).HasMaxLength(128).IsRequired().HasColumnName("event_type");
+            builder.Property(o => o.Payload).HasColumnType("jsonb").IsRequired().HasColumnName("payload");
+            builder.Property(o => o.OccurredAtUtc).HasColumnName("occurred_at_utc");
+            builder.Property(o => o.ProcessedAtUtc).HasColumnName("processed_at_utc");
+            builder.Property(o => o.Error).HasColumnName("error");
 
-            // Filtered index keeps background worker polling fast as the table grows
-            builder.HasIndex(o => o.OccurredAtUtc)
-                .HasFilter("processed_at_utc IS NULL");
+            builder.Property(o => o.AttemptCount)
+                .HasColumnName("attempt_count")
+                .HasDefaultValue(0)
+                .IsRequired();
+
+            builder.Property(o => o.LastAttemptAtUtc)
+                .HasColumnName("last_attempt_at_utc");
+
+            builder.Property(o => o.NextAttemptAtUtc)
+                .HasColumnName("next_attempt_at_utc");
+
+            builder.Property(o => o.LastError)
+                .HasColumnName("last_error")
+                .HasMaxLength(2000);
+
+            builder.Property(o => o.DeadLetteredAtUtc)
+                .HasColumnName("dead_lettered_at_utc");
+
+            // Filtered index keeps background worker polling fast with backoff scheduling
+            builder.HasIndex(o => new { o.ProcessedAtUtc, o.DeadLetteredAtUtc, o.NextAttemptAtUtc, o.OccurredAtUtc })
+                .HasDatabaseName("ix_outbox_messages_pending_backoff")
+                .HasFilter("processed_at_utc IS NULL AND dead_lettered_at_utc IS NULL");
+        });
+
+        // TenantMembership Configuration
+        modelBuilder.Entity<TenantMembership>(entity =>
+        {
+            entity.ToTable("tenant_memberships");
+
+            entity.HasKey(m => m.Id);
+
+            entity.Property(m => m.Id).HasColumnName("id");
+            entity.Property(m => m.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(m => m.TenantId).HasColumnName("tenant_id").IsRequired();
+            entity.Property(m => m.Role).HasColumnName("role").HasMaxLength(64).IsRequired();
+            entity.Property(m => m.IsActive).HasColumnName("is_active").IsRequired();
+            entity.Property(m => m.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+
+            // Prevents duplicate membership rows and speeds up (user_id, tenant_id) lookups
+            entity.HasIndex(m => new { m.UserId, m.TenantId })
+                .IsUnique()
+                .HasDatabaseName("ix_tenant_memberships_user_id_tenant_id");
+
+            // Filtered index for fast lookups of active memberships
+            entity.HasIndex(m => new { m.UserId, m.TenantId, m.IsActive })
+                .HasFilter("\"is_active\" = true")
+                .HasDatabaseName("ix_tenant_memberships_user_tenant_active");
         });
     }
 }

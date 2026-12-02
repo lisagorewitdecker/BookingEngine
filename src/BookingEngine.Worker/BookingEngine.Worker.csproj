@@ -8,10 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BookingEngine.ServiceDefaults\BookingEngine.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\BookingEngine.Api\BookingEngine.Api.csproj">
+      <AdditionalProperties Condition="'$(ExcludeApiAppsettingsFromWorkerPublish)' == 'true'">ExcludeApiAppsettingsFromWorkerPublish=true</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
 </Project>

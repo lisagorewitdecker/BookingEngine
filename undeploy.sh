@@ -9,7 +9,7 @@ usage() {
     echo "Usage: $(basename "$0") [--purge-secrets] [--purge-namespace]"
     echo ""
     echo "Removes the BookingEngine workloads from the booking-engine namespace."
-    echo "The Namespace, both Secrets, and the PostgreSQL PVC are kept by default."
+    echo "The Namespace, both Secrets, and the PostgreSQL and Redis PVCs are kept by default."
     echo ""
     echo "  --purge-secrets     Also delete booking-engine-secrets and booking-engine-db-secret."
     echo "  --purge-namespace   Also delete the booking-engine namespace and everything left in it, including Secrets and PVCs."
@@ -109,14 +109,15 @@ fi
 echo "✅ Cleanup complete!"
 echo ""
 if [[ "$PURGE_NAMESPACE" == true ]]; then
-    echo "The booking-engine namespace was deleted, including both Secrets and the PostgreSQL PVC."
+    echo "The booking-engine namespace was deleted, including both Secrets and the PostgreSQL and Redis PVCs."
     echo "The database data is deleted when the PVC is removed (the local StorageClass reclaim policy is Delete)."
     echo "Provision both Secrets again before the next deploy."
 elif [[ "$PURGE_SECRETS" == true ]]; then
-    echo "The namespace and PostgreSQL PVC were kept; booking-engine-secrets and booking-engine-db-secret were deleted."
+    echo "The namespace and PVCs postgres-data-postgres-0 and redis-data-booking-engine-redis-0 were kept; booking-engine-secrets and booking-engine-db-secret were deleted."
     echo "Provision both Secrets again before the next deploy; the database password must match the one already stored in PostgreSQL."
 else
-    echo "The booking-engine namespace, both Secrets, and PostgreSQL PVC were kept."
+    echo "The booking-engine namespace, both Secrets, and PVCs postgres-data-postgres-0 and redis-data-booking-engine-redis-0 were kept."
     echo "To reset the database, delete its PVC explicitly: kubectl delete pvc postgres-data-postgres-0 -n booking-engine"
+    echo "To reset Redis data and the Data Protection key ring, delete its PVC explicitly: kubectl delete pvc redis-data-booking-engine-redis-0 -n booking-engine"
     echo "To also remove Secrets, run: $(basename "$0") --purge-secrets; to remove the PVC too, use --purge-namespace."
 fi

@@ -21,8 +21,8 @@ The BookingEngine outbox processing worker has been successfully rebuilt and res
 
 ### Verification Output:
 ```
-Dashboard:  https://localhost:17173/login?t=<REDACTED_TOKEN>
-Logs:       /Users/<user>/.aspire/logs/<log-file>.log
+Dashboard:  Aspire sign-in URL (session token redacted)
+Logs:       ~/.aspire/logs/<log-file>.log
 
 Distributed application started. Press Ctrl+C to shut down.
 ```
@@ -190,7 +190,7 @@ The fix ensures that:
 ---
 
 ## Logs Location
-AppHost detailed logs: `/Users/lmgorewit/.aspire/logs/cli_20261121T160704_a2b14530.log`
+AppHost detailed logs: `~/.aspire/logs/cli_*.log`
 
 ## Running Processes
 ```

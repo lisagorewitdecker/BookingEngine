@@ -15,7 +15,7 @@ The `TenantMembership` entity has been **fully implemented** in BookingEngine to
 
 ## 1. Entity Definition
 
-**File:** [TenantMembership.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/TenantMembership.cs)
+**File:** [TenantMembership.cs](../src/BookingEngine.Api/Common/Domain/TenantMembership.cs)
 
 ```csharp
 public sealed class TenantMembership
@@ -39,7 +39,7 @@ public sealed class TenantMembership
 
 ## 2. EF Core Configuration in AppDbContext
 
-**File:** [AppDbContext.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/AppDbContext.cs)
+**File:** [AppDbContext.cs](../src/BookingEngine.Api/Common/Persistence/AppDbContext.cs)
 
 ```csharp
 // In OnModelCreating:
@@ -80,7 +80,7 @@ modelBuilder.Entity<TenantMembership>(entity =>
 
 ## 3. Database Migration
 
-**File:** [20261122203749_AddTenantMemberships.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Migrations/20261122203749_AddTenantMemberships.cs)
+**File:** [20261122203749_AddTenantMemberships.cs](../src/BookingEngine.Api/Migrations/20261122203749_AddTenantMemberships.cs)
 
 **Migration Status:** ✅ Created and present in `/Migrations` folder
 
@@ -123,7 +123,7 @@ dotnet ef database update --project src/BookingEngine.Api
 
 ## 4. TenantMembershipService Integration
 
-**File:** [TenantMembershipService.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)
+**File:** [TenantMembershipService.cs](../src/BookingEngine.Api/Common/Tenancy/TenantMembershipService.cs)
 
 ### Method: `IsUserMemberOfTenantAsync`
 
@@ -174,7 +174,7 @@ public async Task<bool> IsUserMemberOfTenantAsync(
 
 ## 5. BookingsHub Integration
 
-**File:** [BookingsHub.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs)
+**File:** [BookingsHub.cs](../src/BookingEngine.Api/Hubs/BookingsHub.cs)
 
 ### Database Verification in `JoinTenantGroup`
 
@@ -226,7 +226,7 @@ public async Task JoinTenantGroup(string tenantId, bool verifyWithDatabase = fal
 
 ## 6. Service Registration
 
-**File:** [Program.cs](/Users/lmgorewit/Documents/Documents - Lisa M Gorewit-Decker MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Program.cs) (lines 96–108)
+**File:** [Program.cs](../src/BookingEngine.Api/Program.cs) (lines 96–108)
 
 ```csharp
 // Register TenantMembershipService

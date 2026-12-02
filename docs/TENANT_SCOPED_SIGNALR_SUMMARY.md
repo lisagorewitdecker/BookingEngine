@@ -94,7 +94,7 @@ Connected Clients (Only in that tenant's group)
 ### Scenario: BookingCreatedEvent for Tenant-123
 
 ```
-1. User creates booking via POST /api/bookings/create (Tenant-123)
+1. User creates booking via POST /api/bookings (Tenant-123)
    ↓
 
 2. Booking.Create() raises BookingCreatedEvent(TenantId: tenant-123, ...)
@@ -279,13 +279,13 @@ Complete testing playbook:
 
 | File | Purpose | Status |
 |------|---------|--------|
-| [`BookingsHub.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group mgmt & routing | ✅ Implemented |
-| [`BookingEvents.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events (w/ TenantId) | ✅ Implemented |
-| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Outbox persistence | ✅ Implemented |
-| [`OutboxMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs) | Outbox schema | ✅ Implemented |
-| [`OutboxProcessorWorker.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Polling & broadcasting | ✅ Implemented |
-| [`BookingUpdateMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs) | DTO for hub | ✅ Implemented |
-| [`Program.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Program.cs) | Service wiring | ✅ Configured |
+| [`BookingsHub.cs`](../src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group mgmt & routing | ✅ Implemented |
+| [`BookingEvents.cs`](../src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events (w/ TenantId) | ✅ Implemented |
+| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](../src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Outbox persistence | ✅ Implemented |
+| [`OutboxMessage.cs`](../src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs) | Outbox schema | ✅ Implemented |
+| [`OutboxProcessorWorker.cs`](../src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Polling & broadcasting | ✅ Implemented |
+| [`OutboxBroadcastRequest.cs`](../src/BookingEngine.Api/Contracts/OutboxBroadcastRequest.cs) | DTO for API broadcast | ✅ Implemented |
+| [`Program.cs`](../src/BookingEngine.Api/Program.cs) | Service wiring | ✅ Configured |
 
 ---
 

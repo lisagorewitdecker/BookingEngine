@@ -153,12 +153,12 @@
 
 | File | Role | Read With |
 |------|------|-----------|
-| [`BookingsHub.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group mgmt & routing hub | VERIFICATION.md § 4 |
-| [`BookingEvents.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events | VERIFICATION.md § 1 |
-| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Interceptor | VERIFICATION.md § 2 |
-| [`OutboxMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs) | Schema | VERIFICATION.md § 3 |
-| [`OutboxProcessorWorker.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Worker polling | VERIFICATION.md § 6 |
-| [`BookingUpdateMessage.cs`](/Users/lmgorewit/Documents/Documents\ -\ Lisa\ M\ Gorewit-Decker\ MacBook\ Pro/lisagorewitdecker/BookingEngine/src/BookingEngine.Api/Common/Messaging/BookingUpdateMessage.cs) | DTO | VERIFICATION.md § 5 |
+| [`BookingsHub.cs`](../src/BookingEngine.Api/Hubs/BookingsHub.cs) | Group mgmt & routing hub | VERIFICATION.md § 4 |
+| [`BookingEvents.cs`](../src/BookingEngine.Api/Common/Domain/BookingEvents.cs) | Domain events | VERIFICATION.md § 1 |
+| [`ConvertDomainEventsToOutboxMessagesInterceptor.cs`](../src/BookingEngine.Api/Common/Persistence/Interceptors/ConvertDomainEventsToOutboxMessagesInterceptor.cs) | Interceptor | VERIFICATION.md § 2 |
+| [`OutboxMessage.cs`](../src/BookingEngine.Api/Common/Persistence/OutboxMessage.cs) | Schema | VERIFICATION.md § 3 |
+| [`OutboxProcessorWorker.cs`](../src/BookingEngine.Worker/OutboxProcessorWorker.cs) | Worker polling | VERIFICATION.md § 6 |
+| [`OutboxBroadcastRequest.cs`](../src/BookingEngine.Api/Contracts/OutboxBroadcastRequest.cs) | DTO | VERIFICATION.md § 5 |
 
 ---
 

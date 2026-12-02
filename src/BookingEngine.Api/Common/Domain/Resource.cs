@@ -42,5 +42,19 @@ public sealed class Resource : ITenantEntity
         };
     }
 
+    public void Update(string name, ResourceType resourceType, int capacity, int bufferMinutesAfter)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (capacity < 1) throw new DomainException("resource.invalid_capacity", "Capacity must be at least 1.");
+        if (bufferMinutesAfter < 0) throw new DomainException("resource.invalid_buffer", "Buffer minutes cannot be negative.");
+
+        Name = name.Trim();
+        ResourceType = resourceType;
+        Capacity = capacity;
+        BufferMinutesAfter = bufferMinutesAfter;
+    }
+
+    public void Activate() => IsActive = true;
+
     public void Deactivate() => IsActive = false;
 }

@@ -318,7 +318,7 @@ await connection.invoke("JoinTenantGroup", newTenantId, true);
 - [Query Performance](https://learn.microsoft.com/en-us/ef/core/performance/)
 
 ### Design Patterns
-- [Soft Delete Pattern](https://en.wikipedia.org/wiki/Soft_delete)
+- [Soft Delete Pattern](https://learn.microsoft.com/en-us/ef/core/querying/filters#soft-delete)
 - [Multi-Tenant Architecture](https://en.wikipedia.org/wiki/Multi-tenancy)
 - [Claims-Based Authorization](https://learn.microsoft.com/en-us/aspnet/core/security/authorization/claims)
 

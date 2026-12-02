@@ -15,18 +15,6 @@ data:
   ASPNETCORE_URLS: "http://+:8080"
 ---
 apiVersion: v1
-kind: Secret
-metadata:
-  name: booking-engine-db-secret
-  namespace: booking-engine
-type: Opaque
-stringData:
-  connection-string: "Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=booking_password;"
-  postgres-password: "booking_password"
-  postgres-user: "booking_user"
-  postgres-db: "booking_engine"
----
-apiVersion: v1
 kind: Service
 metadata:
   name: postgres-service
@@ -78,6 +66,8 @@ spec:
             secretKeyRef:
               name: booking-engine-db-secret
               key: postgres-db
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
         resources:
           requests:
             memory: "256Mi"
@@ -93,12 +83,20 @@ spec:
             command:
             - /bin/sh
             - -c
-            - pg_isready -U booking_user -d booking_engine
+            - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
           initialDelaySeconds: 30
           periodSeconds: 10
-      volumes:
-      - name: postgres-data
-        emptyDir: {}
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-data
+      labels:
+        app: postgres
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 5Gi
 ---
 apiVersion: v1
 kind: Service
@@ -221,6 +219,12 @@ spec:
             secretKeyRef:
               name: booking-engine-secrets
               key: internal-broadcast-api-key
+        - name: Admin__ApiKey
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: admin-api-key
+              optional: true
         - name: ConnectionStrings__redis
           value: "redis-service:6379,abortConnect=false"
         # Outside Development the API only applies EF Core migrations when told to (no test data is seeded).

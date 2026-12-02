@@ -1,0 +1,12 @@
+{
+  "name": "booking-engine-web-assets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Front-end libraries copied into src/BookingEngine.Api/wwwroot/lib for the API to serve.",
+  "scripts": {
+    "vendor:bootstrap": "mkdir -p src/BookingEngine.Api/wwwroot/lib/bootstrap && cp node_modules/bootstrap/dist/css/bootstrap.min.css node_modules/bootstrap/dist/js/bootstrap.bundle.min.js src/BookingEngine.Api/wwwroot/lib/bootstrap/ && cp node_modules/bootstrap/LICENSE src/BookingEngine.Api/wwwroot/lib/bootstrap/LICENSE.txt"
+  },
+  "devDependencies": {
+    "bootstrap": "5.3.9"
+  }
+}

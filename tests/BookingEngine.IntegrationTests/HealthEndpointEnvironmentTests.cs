@@ -5,18 +5,23 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace BookingEngine.IntegrationTests;
 
 /// <summary>
-/// The Kubernetes probes and the Dockerfile HEALTHCHECK call /health while the deployment runs as Production,
-/// so the health endpoints must not be limited to Development. No database is needed: startup migrations are
-/// switched off and only the built-in "self" check is registered.
+/// Health endpoints are available in every environment. With an unreachable database, readiness fails while
+/// liveness remains healthy; startup migrations are disabled so no database is needed to test the endpoints.
 /// </summary>
 public sealed class HealthEndpointEnvironmentTests
 {
     [Theory]
-    [InlineData("Production", "/health")]
-    [InlineData("Production", "/alive")]
-    [InlineData("Staging", "/health")]
-    [InlineData("Development", "/health")]
-    public async Task HealthEndpoints_AreServedWithoutTenantOrToken(string environment, string path)
+    [InlineData("Production", "/health", 503, "Unhealthy")]
+    [InlineData("Production", "/alive", 200, "Healthy")]
+    [InlineData("Staging", "/health", 503, "Unhealthy")]
+    [InlineData("Staging", "/alive", 200, "Healthy")]
+    [InlineData("Development", "/health", 503, "Unhealthy")]
+    [InlineData("Development", "/alive", 200, "Healthy")]
+    public async Task HealthEndpoints_AreServedWithoutTenantOrToken(
+        string environment,
+        string path,
+        int expectedStatusCode,
+        string expectedHealthStatus)
     {
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -34,7 +39,7 @@ public sealed class HealthEndpointEnvironmentTests
 
         using var response = await client.GetAsync(path);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+        Assert.Equal(expectedStatusCode, (int)response.StatusCode);
+        Assert.Equal(expectedHealthStatus, await response.Content.ReadAsStringAsync());
     }
 }

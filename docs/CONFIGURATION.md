@@ -12,6 +12,19 @@ ASPNETCORE_LOGGING__LOGLEVEL__DEFAULT=Information
 ASPNETCORE_LOGGING__LOGLEVEL__MICROSOFT=Warning
 ```
 
+#### Public API Rate Limiting
+
+The anonymous slot-lookup and booking-creation endpoints use separate per-pod token buckets keyed by the connection address. IPv6 addresses are grouped by `/64`; forwarded headers are not used. Configure the defaults with environment variables:
+
+```text
+RateLimiting__Enabled=true
+RateLimiting__SlotLookupPermitLimit=120
+RateLimiting__BookingCreatePermitLimit=10
+RateLimiting__WindowSeconds=60
+```
+
+The slot lookup allows 120 requests per window and the booking endpoint 10, with tokens replenished evenly across the 60-second default window. Set `RateLimiting__Enabled=false` to disable both limits. Permit limits and the window must be greater than zero; invalid values prevent the API from starting. A rejected request receives 429 ProblemDetails with a `Retry-After` header. Limits are per pod, so the aggregate cluster capacity scales with the number of API replicas.
+
 #### Database Connection
 ```
 ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=<from-booking-engine-db-secret>;

@@ -33,6 +33,16 @@ The API and outbox worker retry transient PostgreSQL failures up to three times,
 
 Booking creation also repeats its `Idempotency-Key` lookup after taking the per-resource lock. Concurrent requests for one resource with the same key and payload therefore return the saved booking (one `201`, the others `200`), and a retry that missed its own commit returns that booking too. The booking page keeps its key after a server error (5xx) and discards it after a 4xx, so submitting again replays a booking that was saved.
 
+### Public API rate limits
+
+`GET /api/availability/slots` allows a burst of 120 requests and refills at 120 requests per minute. `POST /api/bookings` allows a burst of 10 and refills at 10 per minute. Both use separate token buckets keyed by the connection address (IPv6 addresses are grouped by `/64`) and are enforced independently in each API pod; with 2–5 pods, the cluster-wide capacity is 2–5 times the configured limit. Forwarded headers are not used, so clients behind a future proxy will share its connection-address bucket until trusted proxy handling is configured.
+
+The limits are configurable with `RateLimiting__Enabled` (default `true`), `RateLimiting__SlotLookupPermitLimit` (120), `RateLimiting__BookingCreatePermitLimit` (10), and `RateLimiting__WindowSeconds` (60). Set `RateLimiting__Enabled=false` to disable both policies. Rejected requests return 429 ProblemDetails and `Retry-After`; the booking page displays the problem detail in its existing error banner. See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for the settings.
+
+### Health endpoints
+
+`/alive` is the process-only liveness check and returns `Healthy` while the API can respond; the Docker healthcheck and Kubernetes liveness probe use it. `/health` is readiness: it runs `SELECT 1` against PostgreSQL with a three-second timeout and pings Redis when Redis is configured. A PostgreSQL failure returns 503 `Unhealthy`; a Redis-only failure returns 200 `Degraded`, so booking remains available while live updates are impaired. Kubernetes uses `/health` for readiness to remove API pods from the Service when PostgreSQL is unavailable without restarting them.
+
 ### Booking page (Development)
 
 Open `https://localhost:7046/booking/` with the development tenant and resource IDs from the API startup logs:

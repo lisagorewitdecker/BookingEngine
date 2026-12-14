@@ -45,7 +45,7 @@ Open gaps:
    - Deployment: 2 replicas of BookingEngine API with:
      - Resource requests: 250m CPU, 512Mi memory
      - Resource limits: 500m CPU, 1Gi memory
-     - Liveness probe: /health endpoint
+     - Liveness probe: /alive endpoint
      - Readiness probe: /health endpoint
      - Security context: Non-root user (1000)
    - Service: ClusterIP for internal access

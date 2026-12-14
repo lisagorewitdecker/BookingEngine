@@ -192,6 +192,10 @@ The local Redis instance has no authentication or high availability and is only 
 
 When a Redis connection string is configured, both API replicas use the `BookingEngine` Data Protection application name and store their XML key ring in the Redis list `BookingEngine:DataProtection-Keys`. The Redis AOF and PVC preserve the list across Redis pod recreation; deleting the PVC or namespace deletes the key ring. The key XML is not encrypted at rest, and this in-namespace Redis has no password, so this setup is for the local cluster only. Use secured Redis and configure an appropriate key-encryption certificate or equivalent key-management mechanism for a real deployment. The `No XML encryptor configured` warning can still appear when Data Protection creates a new key.
 
+### Health Endpoints and Probes
+
+The API exposes `/alive` and `/health` in every environment. `/alive` checks only the process and is used by the API liveness probe and the Docker image healthcheck. `/health` runs a bounded PostgreSQL `SELECT 1` and, when Redis is configured, a Redis `PING`; it is used for Kubernetes readiness. PostgreSQL failure produces 503 `Unhealthy`, taking API pods out of the Service without restarting them. Redis-only failure produces 200 `Degraded`, because booking still needs only PostgreSQL while SignalR live updates are impaired.
+
 ### Redis `SocketClosed` Log Entries
 
 `StackExchange.Redis.RedisConnectionException: SocketClosed` on the SignalR subscription connection means the Redis-side socket was closed or interrupted, for example during a Redis restart or a long host stall. The backplane is configured to reconnect; after a Redis restart, the `BookingEngine` SignalR channels should reappear without restarting the API pods. The more tolerant liveness probes reduce restarts during short stalls but do not eliminate the underlying cause of a prolonged host stall.
@@ -261,7 +265,7 @@ Choose a new versioned tag in place of `prod-YYYYMMDD-N`. The next deploy create
 
 ### Current Manifest Review
 
-- The API Deployment starts with two replicas and uses a rolling update (`maxSurge: 1`, `maxUnavailable: 0`). Its readiness and liveness probes both call `/health`; there is no startup probe.
+- The API Deployment starts with two replicas and uses a rolling update (`maxSurge: 1`, `maxUnavailable: 0`). Its liveness probe calls `/alive`, readiness calls `/health`, and there is no startup probe.
 - Redis runs as a one-replica StatefulSet with append-only persistence and PVC `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`).
 - The API requests `250m` CPU and `512Mi` memory, with limits of `500m` CPU and `1Gi` memory. PostgreSQL has separate requests and limits in `k8s-deployment.yaml`.
 - The ConfigMap sets both `ASPNETCORE_ENVIRONMENT` and `DOTNET_ENVIRONMENT` to `Production`.
@@ -319,11 +323,11 @@ Only active members whose token names the requested tenant can connect with `?te
 
 ## Health Checks
 
-The deployment includes both liveness and readiness probes:
+The API uses separate liveness and readiness endpoints:
 
 | Workload | Probe | Initial delay | Period | Timeout | Failure threshold |
 | --- | --- | ---: | ---: | ---: | ---: |
-| API | Liveness (`/health`) | 30s | 10s | 5s | 6 |
+| API | Liveness (`/alive`) | 30s | 10s | 5s | 6 |
 | API | Readiness (`/health`) | 10s | 5s | 5s | 3 |
 | Redis | Liveness (TCP) | 5s | 10s | 5s | 6 |
 | Redis | Readiness (TCP) | 2s | 5s | 3s | 3 |
@@ -331,7 +335,6 @@ The deployment includes both liveness and readiness probes:
 
 The API, Redis, and PostgreSQL liveness probes therefore tolerate about 60 seconds of failed checks before Kubernetes restarts a container. Readiness failures remove a pod from service but do not restart it.
 
-If your application doesn't have a `/health` endpoint, update the probes or implement one.
 
 ## Accessing the Application
 

@@ -77,6 +77,7 @@ public sealed class BookingEngineWebAppFactory : WebApplicationFactory<Program>,
         builder.UseSetting("Jwt:Issuer", JwtIssuer);
         builder.UseSetting("Jwt:Audience", JwtAudience);
         builder.UseSetting("Admin:ApiKey", "integration-tests-admin-key-with-at-least-32-bytes");
+        builder.UseSetting("RateLimiting:Enabled", "false");
 
         if (_postgres.State == DotNet.Testcontainers.Containers.TestcontainersStates.Running)
         {

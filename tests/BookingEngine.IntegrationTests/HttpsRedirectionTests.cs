@@ -18,7 +18,8 @@ public sealed class HttpsRedirectionTests
 
         using var response = await client.GetAsync("/health");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("Unhealthy", await response.Content.ReadAsStringAsync());
         Assert.DoesNotContain(logs.Entries, entry =>
             entry.Category == "Microsoft.AspNetCore.HttpsPolicy.HttpsRedirectionMiddleware" &&
             entry.Message.Contains("Failed to determine the https port for redirect", StringComparison.Ordinal));

@@ -2,7 +2,7 @@
 
 ## ✅ Deployment Package Generated
 
-The checked-in manifest runs BookingEngine in the `Production` environment and supports both local `docker-desktop` iteration and real-cluster preparation. PostgreSQL credentials are provisioned out of band and data uses a PVC; a real deployment still needs approved secret management, database backups, and the target cluster's ingress, TLS, registry, and metrics requirements.
+The checked-in manifest runs BookingEngine in the `Production` environment and supports both local `docker-desktop` iteration and real-cluster preparation. PostgreSQL credentials are provisioned out of band and data uses a PVC. The manifest now includes a nightly same-machine backup and restore check; a real deployment still needs off-cluster backup storage, approved secret management, and the target cluster's ingress, TLS, registry, and metrics requirements.
 
 ### Current Local Deployment
 
@@ -19,7 +19,7 @@ Checked against the local `docker-desktop` cluster on 2026-12-01 after the `prod
 
 Open gaps:
 
-- **Storage**: PostgreSQL uses a 5Gi PVC, but there are no backups and the local StorageClass deletes the data with the claim; configure backups and a production retention policy.
+- **Storage and backups**: PostgreSQL uses a 5Gi PVC. The manifest dumps the database named by `booking-engine-db-secret/postgres-db` (`booking_engine` in the current cluster) nightly at 02:00 UTC to a 2Gi `postgres-backups` PVC, retaining seven verified dumps. `./scripts/restore-check.sh` restores and compares a fresh dump. Both claims are on the same local storage, so this protects against a PostgreSQL volume failure but not a node or cluster loss; copy dumps off-cluster for production disaster recovery.
 - **Redis/Data Protection**: Redis has no password, and the Data Protection XML keys in `BookingEngine:DataProtection-Keys` are unencrypted at rest. This is acceptable only for the local cluster; use secured Redis and configure key encryption for a real deployment. Deleting the Redis PVC deletes the shared key ring.
 - **Secrets**: `booking-engine-db-secret` is provisioned out of band; integrate it with an approved secret manager for real clusters.
 - **Ingress and TLS**: the local cluster has no ingress controller or cert-manager, so `booking-engine-ingress` has no address (use `kubectl port-forward`) and no certificate is issued. The API skips HTTPS redirection when it has no HTTPS port or HTTPS listener; configure redirects at a TLS-terminating ingress when one is added.
@@ -48,6 +48,8 @@ Open gaps:
      - Liveness probe: /alive endpoint
      - Readiness probe: /health endpoint
      - Security context: Non-root user (1000)
+   - Worker Deployment: non-root user (1000), read-only root filesystem, no capabilities or service-account token, and heartbeat-file liveness probe
+   - PostgreSQL backups: 02:00 UTC CronJob writes verified dumps to the retained 2Gi `postgres-backups` PVC and keeps seven
    - Service: ClusterIP for internal access
    - ServiceAccount & RBAC: Minimal permissions
 
@@ -67,20 +69,24 @@ Open gaps:
    - Deletes a legacy Redis Deployment if present and waits for the Redis StatefulSet rollout
    - Warns, but does not fail, if the optional `admin-api-key` is absent
    - Shows deployment status
+   - Prints the command to run a backup on demand and the restore-check command
 
 5. **undeploy.sh** - Cleanup Script
-   - Deletes workload resources while preserving the Namespace, the externally provisioned `booking-engine-secrets`, and `booking-engine-db-secret`
+   - Deletes workload resources while preserving the Namespace, the externally provisioned `booking-engine-secrets`, `booking-engine-db-secret`, and PersistentVolumeClaims including `postgres-backups`
    - `--purge-secrets` also deletes both Secrets; `--purge-namespace` also deletes the namespace
-   - Removes the PostgreSQL and Redis pods but retains both PVCs; deleting the namespace or a PVC removes that claim
+   - Removes the PostgreSQL, Redis, worker, and backup pods but retains the PostgreSQL, Redis, and backup PVCs; deleting the namespace or a PVC removes that claim
 
 6. **KUBERNETES_DEPLOYMENT.md** - Complete Documentation
    - Architecture overview
    - Step-by-step deployment guide
+   - Nightly backup schedule, restore-check command, retention policy, and same-machine storage limitation
    - Configuration options
    - Monitoring and troubleshooting
    - Security considerations
 
 7. **FIRST_USE_PROVISIONING.md** - Operator guide for admin-key setup, tenant bootstrap, token claims, and the live rollout sequence
+
+8. **scripts/restore-check.sh** - Creates a fresh backup, restores it into a scratch database, compares table names, migration history, and row counts, then drops the scratch database
 
 ### Quick Start
 

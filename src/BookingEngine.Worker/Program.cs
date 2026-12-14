@@ -13,6 +13,7 @@ builder.AddServiceDefaults();
 
 // Register background tenant context (allows DbContext construction without HTTP context)
 builder.Services.AddSingleton<ITenantContext, BackgroundOutboxTenantContext>();
+builder.Services.AddSingleton(TimeProvider.System);
 
 // Get connection string from Aspire configuration
 var connectionString = builder.Configuration.GetConnectionString("bookingdb") 
@@ -26,6 +27,10 @@ builder.Services
     .AddOptions<OutboxWorkerOptions>()
     .Bind(builder.Configuration.GetSection(OutboxWorkerOptions.SectionName))
     .ValidateDataAnnotations();
+builder.Services.AddSingleton(serviceProvider => new OutboxWorkerHeartbeat(
+    builder.Configuration[$"{OutboxWorkerOptions.SectionName}:HeartbeatFilePath"],
+    serviceProvider.GetRequiredService<TimeProvider>(),
+    serviceProvider.GetRequiredService<ILogger<OutboxWorkerHeartbeat>>()));
 
 // Register HTTP client for Worker to call API broadcast endpoint
 builder.Services.AddInternalOutboxBroadcastClient(builder.Configuration);

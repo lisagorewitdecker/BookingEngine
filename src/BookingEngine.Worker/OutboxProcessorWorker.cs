@@ -20,6 +20,8 @@ public sealed class OutboxWorkerOptions
     /// Maximum number of unprocessed outbox rows claimed per batch.
     /// </summary>
     public int BatchSize { get; init; } = 50;
+
+    public string? HeartbeatFilePath { get; init; }
 }
 
 public sealed class OutboxProcessorWorker : BackgroundService
@@ -28,17 +30,20 @@ public sealed class OutboxProcessorWorker : BackgroundService
     private readonly OutboxWorkerOptions _options;
     private readonly ILogger<OutboxProcessorWorker> _logger;
     private readonly IOutboxBroadcaster _broadcaster;
+    private readonly OutboxWorkerHeartbeat? _heartbeat;
 
     public OutboxProcessorWorker(
         IServiceScopeFactory scopeFactory,
         IOptions<OutboxWorkerOptions> options,
         ILogger<OutboxProcessorWorker> logger,
-        IOutboxBroadcaster broadcaster)
+        IOutboxBroadcaster broadcaster,
+        OutboxWorkerHeartbeat? heartbeat = null)
     {
         _scopeFactory = scopeFactory;
         _options = options.Value;
         _logger = logger;
         _broadcaster = broadcaster;
+        _heartbeat = heartbeat;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -49,6 +54,8 @@ public sealed class OutboxProcessorWorker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            _heartbeat?.Beat();
+
             try
             {
                 int processedCount = await ProcessBatchAsync(stoppingToken);
@@ -382,6 +389,10 @@ public sealed class OutboxProcessorWorker : BackgroundService
                             message.Id,
                             nextAttemptAtUtc);
                     }
+                }
+                finally
+                {
+                    _heartbeat?.Beat();
                 }
             }
 

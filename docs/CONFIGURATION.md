@@ -25,6 +25,14 @@ RateLimiting__WindowSeconds=60
 
 The slot lookup allows 120 requests per window and the booking endpoint 10, with tokens replenished evenly across the 60-second default window. Set `RateLimiting__Enabled=false` to disable both limits. Permit limits and the window must be greater than zero; invalid values prevent the API from starting. A rejected request receives 429 ProblemDetails with a `Retry-After` header. Limits are per pod, so the aggregate cluster capacity scales with the number of API replicas.
 
+#### Outbox Worker Heartbeat
+
+```text
+OutboxWorker__HeartbeatFilePath=/tmp/outbox-worker.heartbeat
+```
+
+The heartbeat path is optional; unset or empty disables file writes. In Kubernetes, the worker writes the file in its writable `/tmp` volume, and the liveness probe restarts the container when the file is older than two minutes. The worker refreshes it at most every 10 seconds and logs file I/O errors without stopping its polling loop.
+
 #### Database Connection
 ```
 ConnectionStrings__DefaultConnection=Server=postgres-service;Port=5432;Database=booking_engine;User Id=booking_user;Password=<from-booking-engine-db-secret>;

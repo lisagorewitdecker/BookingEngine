@@ -1,8 +1,9 @@
 # Booking page browser checks
 
-These scripts exercise the booking page with headless Chrome. `spot-check.mjs` and
-`reflow-check.mjs` use a local stub API; `live-update-check.mjs` connects to a real
-Aspire or Kubernetes environment and creates one real booking.
+These scripts exercise the booking page with headless Chrome. `spot-check.mjs`,
+`reflow-check.mjs`, and `date-selection-check.mjs` use a local stub API;
+`live-update-check.mjs` connects to a real Aspire or Kubernetes environment and
+creates one real booking.
 
 ## Requirements
 
@@ -24,8 +25,10 @@ From the repository root:
 ```sh
 node --check scripts/booking-page-checks/spot-check.mjs
 node --check scripts/booking-page-checks/reflow-check.mjs
+node --check scripts/booking-page-checks/date-selection-check.mjs
 node scripts/booking-page-checks/spot-check.mjs
 node scripts/booking-page-checks/reflow-check.mjs
+node scripts/booking-page-checks/date-selection-check.mjs
 ```
 
 To run from another working directory, pass the script's absolute path, for example:

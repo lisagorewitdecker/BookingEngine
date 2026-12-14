@@ -101,6 +101,18 @@ spec:
           storage: 5Gi
 ---
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backups
+  namespace: booking-engine
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: redis-service
@@ -309,6 +321,110 @@ spec:
       - name: tmp
         emptyDir: {}
 ---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: booking-engine
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            fsGroup: 70
+          restartPolicy: Never
+          containers:
+          - name: backup
+            image: postgres:16-alpine
+            imagePullPolicy: IfNotPresent
+            command:
+            - /bin/sh
+            - -ec
+            - |
+              timestamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+              partial="/backups/bookingdb-${timestamp}.dump.partial"
+              finished="/backups/bookingdb-${timestamp}.dump"
+              finished_dump=""
+
+              cleanup() {
+                result=$?
+                rm -f "$partial"
+                if [ "$result" -ne 0 ] && [ -n "$finished_dump" ]; then
+                  rm -f "$finished_dump"
+                fi
+                exit "$result"
+              }
+              trap cleanup EXIT
+
+              pg_dump --host="$PGHOST" --port="$PGPORT" --username="$POSTGRES_USER" \
+                --dbname="$POSTGRES_DB" --format=custom --no-owner --no-acl --file="$partial"
+              pg_restore --list "$partial" >/dev/null
+              mv "$partial" "$finished"
+              finished_dump="$finished"
+
+              find /backups -maxdepth 1 -type f -name 'bookingdb-*.dump' -print \
+                | sort -r \
+                | tail -n +8 \
+                | while IFS= read -r old_dump; do rm -f "$old_dump"; done
+
+              echo "Created verified dump $finished."
+            env:
+            - name: PGHOST
+              value: postgres-service
+            - name: PGPORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: booking-engine-db-secret
+                  key: postgres-db
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: booking-engine-db-secret
+                  key: postgres-user
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: booking-engine-db-secret
+                  key: postgres-password
+            resources:
+              requests:
+                memory: "64Mi"
+                cpu: "50m"
+              limits:
+                memory: "256Mi"
+                cpu: "250m"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: backups
+              mountPath: /backups
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: backups
+            persistentVolumeClaim:
+              claimName: postgres-backups
+          - name: tmp
+            emptyDir: {}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -324,6 +440,10 @@ spec:
       labels:
         app: booking-engine-worker
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
       containers:
       - name: booking-engine-worker
         image: localhost:5000/booking-engine-worker:prod-20261129-4
@@ -344,6 +464,8 @@ spec:
               key: internal-broadcast-api-key
         - name: InternalBroadcast__BaseUrl
           value: "http://booking-engine-service:80"
+        - name: OutboxWorker__HeartbeatFilePath
+          value: "/tmp/outbox-worker.heartbeat"
         resources:
           requests:
             memory: "256Mi"
@@ -351,6 +473,28 @@ spec:
           limits:
             memory: "512Mi"
             cpu: "500m"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - test -n "$(find /tmp/outbox-worker.heartbeat -mmin -2)"
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: tmp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: ServiceAccount

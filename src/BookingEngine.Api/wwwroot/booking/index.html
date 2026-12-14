@@ -32,13 +32,19 @@
       <p id="booking-success" class="booking-success" role="status" aria-live="polite" hidden></p>
 
       <form id="booking-form" novalidate>
+        <div class="field booking-date-field">
+          <label for="booking-date">Choose a date</label>
+          <input id="booking-date" name="date" type="date" aria-describedby="booking-date-hint">
+          <p id="booking-date-hint" class="field-hint">Choose a date within the next 90 days to see available times.</p>
+        </div>
+
         <fieldset id="slot-fieldset" class="slot-group" aria-describedby="slot-group-hint slot-error" tabindex="-1">
           <legend id="slot-legend">Select a time slot</legend>
           <p id="slot-group-hint" class="field-hint">
             Use the arrow keys to move between available slots. Booked slots cannot be selected.
           </p>
           <div id="slot-grid" class="slot-grid"></div>
-          <p id="slot-empty" class="field-hint" hidden>No available time slots were found for this date.</p>
+          <p id="slot-empty" class="field-hint" hidden>No available time slots on this date. Try another date.</p>
           <p id="slot-error" class="field-error" hidden></p>
         </fieldset>
 

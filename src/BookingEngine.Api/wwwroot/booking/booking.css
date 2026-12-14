@@ -254,6 +254,11 @@ h1 {
   margin: 0 0 1.5rem;
 }
 
+.booking-date-field {
+  max-width: 20rem;
+  margin-bottom: 1rem;
+}
+
 .field label {
   font-weight: 650;
   overflow-wrap: anywhere;

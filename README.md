@@ -7,10 +7,19 @@ A .NET 11 / .NET Aspire application featuring an API service, PostgreSQL persist
 - `src/BookingEngine.AppHost` — .NET Aspire orchestration host (`postgres`, `bookingdb`, `redis`, `api`, and `worker`).
 - `src/BookingEngine.Api` — ASP.NET Core API exposing booking endpoints (`POST /api/bookings`) and SignalR hub `/hubs/bookings`.
 - `src/BookingEngine.Worker` — Background worker polling `outbox_messages` in `bookingdb` and broadcasting updates.
+- `Dockerfile` and `Dockerfile.worker` — standalone API and worker container images for platforms such as Railway.
 
 ## Running Locally with .NET Aspire
 
 From the repository root:
+
+Before starting Aspire, configure the shared internal broadcast key as an AppHost user secret. If you previously used `Parameters:internal-broadcast-key`, set the value under the new parameter name because Aspire no longer reads the old key:
+
+```bash
+dotnet user-secrets set "Parameters:internal-broadcast-api-key" "<shared-secret>" --project src/BookingEngine.AppHost
+```
+
+Aspire passes this secret to both the API and worker.
 
 ```bash
 dotnet run --project src/BookingEngine.AppHost
@@ -21,7 +30,7 @@ dotnet run --project src/BookingEngine.AppHost
 | Purpose | URL | Notes |
 | --- | --- | --- |
 | Tenant dashboard | <https://localhost:7046/dashboard/> | The Aspire `api` resource also provides a **Tenant dashboard** link. |
-| Booking page | <https://localhost:7046/booking/?tenantId=d0fc74b9-73c3-4c84-8387-02dd5f63f134&resourceId=df35ed76-519b-44ef-a80e-853d5a9d0363&date=2026-12-02&slotMinutes=30> | The Aspire `api` resource also provides a **Booking page** link to `/booking/`. The sample IDs are from the current `bookingengine-postgres-data` volume and will change if it is reset; open a resource's **Open booking page** link in the dashboard for a current URL. |
+| Booking page | <https://localhost:7046/booking/?tenantId=d0fc74b9-73c3-4c84-8387-02dd5f63f134&resourceId=df35ed76-519b-44ef-a80e-853d5a9d0363&slotMinutes=30> | The date is optional. The sample IDs are from the current `bookingengine-postgres-data` volume and will change if it is reset; open a resource's **Open booking page** link in the dashboard for a current URL. |
 | API health | <https://localhost:7046/health> | The HTTP listener at <http://localhost:5011/> redirects to HTTPS. |
 | Aspire dashboard | <https://localhost:17173/> | This is the current AppHost dashboard port; Aspire can assign another port in a different launch configuration. Use the `api` resource links for app pages, not this dashboard's URL paths. |
 
@@ -48,10 +57,20 @@ The limits are configurable with `RateLimiting__Enabled` (default `true`), `Rate
 Open `https://localhost:7046/booking/` with the development tenant and resource IDs from the API startup logs:
 
 ```text
-https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid>&date=2026-11-28&slotMinutes=30&resourceName=Test%20Meeting%20Room
+https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid>&slotMinutes=30&resourceName=Test%20Meeting%20Room
 ```
 
-`date` is optional and defaults to today in the browser's local time zone. `/bookings` redirects to `/booking/` and keeps the query string. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required.
+`date` is optional. The page initializes to today, then uses the tenant's time zone when loading availability. Customers can choose a date from today through 90 days ahead; the page clears old slots while loading the selected date and ignores stale responses. `/bookings` redirects to `/booking/` and keeps the query string. The page requests availability with the tenant header, submits bookings to `POST /api/bookings`, and subscribes to tenant-scoped `/hubs/bookings` updates. Its local SignalR browser client is served from `wwwroot`; no CDN is required. A booking-page change in the source is not published until the API image is rebuilt and redeployed.
+
+The focused browser checks use headless Chrome and a local stub API:
+
+```bash
+node --check src/BookingEngine.Api/wwwroot/booking/booking.js
+node scripts/booking-page-checks/date-selection-check.mjs
+node scripts/booking-page-checks/reflow-check.mjs
+```
+
+See [`scripts/booking-page-checks/README.md`](scripts/booking-page-checks/README.md) for requirements and additional checks.
 
 For this Development-only setup, create an unsigned JWT in the browser console and append it as a URL fragment. The example includes a 10-minute `exp` value for display, but the API does not enforce expiration for unsigned Development tokens; use this only for local testing. Replace the tenant ID with the same value used in the page URL:
 
@@ -94,14 +113,31 @@ Setting `Auth:AllowUnsignedDevTokens=true` outside `Development` also stops the 
 
 EF Core migrations run at startup in `Development` (where test data is also seeded). Elsewhere they run only when `Database:ApplyMigrationsOnStartup` is `true`, and no test data is seeded. `k8s-deployment.yaml` runs the API as `Production` with that setting on and reads the three JWT settings from the `booking-engine-secrets` Secret (`jwt-signing-key`, `jwt-issuer`, `jwt-audience`); `deploy.sh` stops if any of them is missing.
 
-For first use outside Development, provision tenants, resources, weekly availability, members and tokens through the key-protected `/admin` API. The operator-only `booking-engine-secrets/admin-api-key` is optional at deploy time; when set it must be at least 32 bytes. See [`docs/FIRST_USE_PROVISIONING.md`](docs/FIRST_USE_PROVISIONING.md) and run `scripts/bootstrap-tenant.sh` from a private loopback port-forward. The public Ingress blocks `/admin` and `/internal`.
+For first use outside Development, provision tenants, resources, weekly availability, members and tokens through the key-protected `/admin` API. The operator-only admin API key must be at least 32 bytes. See [`docs/FIRST_USE_PROVISIONING.md`](docs/FIRST_USE_PROVISIONING.md); run `scripts/bootstrap-tenant.sh` only once for initial setup, using a private loopback port-forward where available. Do not rerun it to renew a token; use the token-issuance endpoint instead. The Kubernetes public Ingress blocks `/admin` and `/internal`; those Kubernetes rules do not carry over to Railway.
 
-Before starting Aspire, configure the shared internal broadcast key as an AppHost user secret. If you previously used `Parameters:internal-broadcast-key`, set the value under the new parameter name because Aspire no longer reads the old key:
-
-```bash
-dotnet user-secrets set "Parameters:internal-broadcast-api-key" "<shared-secret>" --project src/BookingEngine.AppHost
-```
-
-Aspire passes this secret to both the API and worker. The worker uses `https+http://api` service discovery by default; when running it outside Aspire, set `InternalBroadcast__BaseUrl` to the absolute HTTP or HTTPS API URL. Configure the same `InternalBroadcast__ApiKey` value on the API and worker.
+The worker uses `https+http://api` service discovery by default in Aspire. When running it outside Aspire, set `InternalBroadcast__BaseUrl` to the API's absolute HTTP or HTTPS URL. Configure the same secret `InternalBroadcast__ApiKey` value on the API and worker.
 
 Aspire also provides a Redis resource to the API for the SignalR backplane. Standalone API deployments can leave Redis unconfigured to use the in-process SignalR manager, or set `ConnectionStrings__redis` to a Redis connection string. Kubernetes uses the in-namespace `redis-service` for local development; secure and operate Redis as a managed service before using this setup in production. The backplane relays events across API replicas, but Redis Pub/Sub does not retain events for disconnected clients. The nginx ingress uses cookie affinity for SignalR negotiation and transport requests; configure equivalent affinity when using another ingress or load balancer.
+
+### Deploying on Railway
+
+The API serves the REST endpoints, SignalR hub, and both static web pages, so a separate Netlify site is not required. Deploy the two container images as separate Railway services from this repository: use `Dockerfile` for the API and `Dockerfile.worker` for the outbox worker. Add Railway PostgreSQL and Redis services as dependencies; keep the worker private and expose a public domain only for the API.
+
+Set these variables in the Railway service settings, using Railway's variable references or secret fields rather than committing values:
+
+| Service | Variable | Purpose |
+| --- | --- | --- |
+| API | `ASPNETCORE_ENVIRONMENT=Production` | Enables production authentication and configuration. |
+| API and worker | `ConnectionStrings__bookingdb` | PostgreSQL connection string for the booking database. |
+| API and worker | `InternalBroadcast__ApiKey` | Same strong shared secret on both services; authorizes worker-to-API broadcasts. |
+| Worker | `InternalBroadcast__BaseUrl` | API URL reachable from the worker over Railway's private network. |
+| API | `ConnectionStrings__redis` | Redis connection string for the SignalR backplane; configure it when using multiple API replicas or a shared backplane. |
+| API | `Jwt__SigningKey`, `Jwt__Issuer`, `Jwt__Audience` | Production JWT validation settings; the signing key must be at least 32 bytes. |
+| API | `Database__ApplyMigrationsOnStartup=true` | Applies EF Core migrations at API startup; production does not seed development data. |
+| API | `Admin__ApiKey` | Optional until first-use provisioning; set a strong key (at least 32 bytes) before calling `/admin`. |
+
+The API and worker both need the database connection and the same internal broadcast key. The worker's base URL must point to the API's private Railway address and listening port; do not assume Aspire service discovery names work outside Aspire. The API can use in-process SignalR without Redis, but replicas need a shared backplane. See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for the full settings reference.
+
+Railway does not inherit the Kubernetes Ingress restrictions described above. Keep the worker off the public network, require the admin API key for `/admin`, and keep `Admin__ApiKey` and `InternalBroadcast__ApiKey` secret. The admin key authorizes powerful tenant provisioning operations; restrict access to the admin routes at the edge or through private access when your Railway setup supports it. Do not treat an unlisted URL as access control.
+
+After deploying, check the API's `/health` endpoint and open `/booking/` and `/dashboard/` on its public domain. The generic booking page needs valid tenant and resource IDs and configured availability to show slots. After source changes, rebuild and redeploy the API image before expecting the production pages to change. For initial production provisioning and token handling, follow [`docs/FIRST_USE_PROVISIONING.md`](docs/FIRST_USE_PROVISIONING.md); never share admin keys or JWTs in logs, tickets, or chat.

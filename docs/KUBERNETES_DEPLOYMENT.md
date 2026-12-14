@@ -196,6 +196,10 @@ When a Redis connection string is configured, both API replicas use the `Booking
 
 The API exposes `/alive` and `/health` in every environment. `/alive` checks only the process and is used by the API liveness probe and the Docker image healthcheck. `/health` runs a bounded PostgreSQL `SELECT 1` and, when Redis is configured, a Redis `PING`; it is used for Kubernetes readiness. PostgreSQL failure produces 503 `Unhealthy`, taking API pods out of the Service without restarting them. Redis-only failure produces 200 `Degraded`, because booking still needs only PostgreSQL while SignalR live updates are impaired.
 
+### Worker Security and Liveness
+
+The worker pod runs as UID 1000 with a read-only root filesystem, no Linux capabilities, no privilege escalation, and no service-account token. `/tmp` is an `emptyDir` for the heartbeat file. The polling loop updates `OutboxWorker__HeartbeatFilePath` at most every 10 seconds, including after each message in a batch; I/O failures are logged without terminating the worker. Kubernetes checks that `/tmp/outbox-worker.heartbeat` is younger than two minutes, starting after 60 seconds and probing every 30 seconds with three failures allowed, so a stopped polling loop is restarted after about three minutes.
+
 ### Redis `SocketClosed` Log Entries
 
 `StackExchange.Redis.RedisConnectionException: SocketClosed` on the SignalR subscription connection means the Redis-side socket was closed or interrupted, for example during a Redis restart or a long host stall. The backplane is configured to reconnect; after a Redis restart, the `BookingEngine` SignalR channels should reappear without restarting the API pods. The more tolerant liveness probes reduce restarts during short stalls but do not eliminate the underlying cause of a prolonged host stall.
@@ -273,7 +277,7 @@ Choose a new versioned tag in place of `prod-YYYYMMDD-N`. The next deploy create
 - `booking-engine-db-secret` is provisioned out of band and must contain `connection-string`, `postgres-user`, `postgres-password`, and `postgres-db`. PostgreSQL stores data in the `postgres-data-postgres-0` PVC; the existing `emptyDir` StatefulSet must be deleted once before this immutable volume template can be applied.
 - The manifest currently pins `localhost:5000/booking-engine-api:prod-20261129-5` and `localhost:5000/booking-engine-worker:prod-20261129-4`. `deploy.sh <tag>` renders both image fields to the requested registry and versioned tag before applying the manifest; it also pushes `latest` aliases, but the manifest rollout uses the supplied tag.
 - `k8s-deployment.yaml` is multi-document and starts with the Namespace. A real apply persists each resource; a server dry-run does not persist the Namespace for later namespaced documents, so it can fail when the namespace is not already present.
-- The worker Deployment uses the API Service URL and the same database and broadcast Secret references as the API; deploy the API and worker images together when changing their shared broadcast contract.
+- The worker Deployment uses the API Service URL and the same database and broadcast Secret references as the API. Its pod runs as UID 1000 with a read-only root filesystem, dropped capabilities, no service-account token, and a heartbeat liveness probe; deploy the API and worker images together when changing their shared broadcast contract.
 
 ### Local `docker-desktop` Cluster Caveats
 
@@ -282,7 +286,7 @@ Checked against the local cluster on 2026-12-01 after the `prod-20261201-3` roll
 - **Ingress**: no ingress controller or IngressClass is installed, so `booking-engine-ingress` has no address. Use `kubectl port-forward` (see Accessing the Application) until ingress-nginx is installed.
 - **TLS**: cert-manager is not installed, so the `letsencrypt-staging` issuer named in the Ingress annotation does not exist and `booking-engine-tls` is never issued. `booking-engine.local` is a local-only hostname that a public issuer cannot validate; a real cluster needs a real hostname and issuer. The API only applies HTTPS redirection when an HTTPS port or HTTPS listener is configured; the local port-forward is HTTP, and a TLS-terminating ingress should handle external HTTP-to-HTTPS redirects.
 - **Autoscaling**: metrics-server `v0.9.1` is installed in this local cluster, so `booking-engine-hpa` receives CPU and memory metrics. The post-rollout check reported `5%/70%` CPU and `17%/80%` memory with two replicas. The local metrics-server uses `--kubelet-insecure-tls` because Docker Desktop's kubelet serving certificate is not trusted by the metrics-server; do not use that workaround on a production cluster.
-- **Database storage**: the local PostgreSQL StatefulSet was recreated on 2026-11-30 and uses the PVC `postgres-data-postgres-0`. The local StorageClass has reclaim policy `Delete`, and normal undeploy retains the PVC while namespace deletion removes it. There are no backups.
+- **Database storage and backups**: the local PostgreSQL StatefulSet uses PVC `postgres-data-postgres-0`, and the 02:00 UTC `postgres-backup` CronJob writes verified dumps to the separate 2Gi `postgres-backups` PVC, retaining seven. The local StorageClass has reclaim policy `Delete`; normal undeploy retains both claims while namespace deletion removes them. Both volumes are on the same machine, so copy dumps off-cluster for protection against node loss.
 - **Redis and key ring**: Redis AOF data is on `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`); normal undeploy retains this claim. Data Protection keys are stored in the `BookingEngine:DataProtection-Keys` Redis list and are not encrypted at rest. Both the Redis instance and unencrypted key ring are local-development-only; there are no Redis backups.
 
 To install the same pinned metrics-server release on a local Docker Desktop cluster, use the upstream manifest and add the local-only kubelet TLS workaround:
@@ -323,18 +327,37 @@ Only active members whose token names the requested tenant can connect with `?te
 
 ## Health Checks
 
-The API uses separate liveness and readiness endpoints:
+The API uses separate liveness and readiness endpoints, and the worker uses its heartbeat file for liveness:
 
 | Workload | Probe | Initial delay | Period | Timeout | Failure threshold |
 | --- | --- | ---: | ---: | ---: | ---: |
 | API | Liveness (`/alive`) | 30s | 10s | 5s | 6 |
 | API | Readiness (`/health`) | 10s | 5s | 5s | 3 |
+| Worker | Liveness (heartbeat file) | 60s | 30s | 5s | 3 |
 | Redis | Liveness (TCP) | 5s | 10s | 5s | 6 |
 | Redis | Readiness (TCP) | 2s | 5s | 3s | 3 |
 | PostgreSQL | Liveness (`pg_isready`) | 30s | 10s | 5s | 6 |
 
-The API, Redis, and PostgreSQL liveness probes therefore tolerate about 60 seconds of failed checks before Kubernetes restarts a container. Readiness failures remove a pod from service but do not restart it.
+The API, Redis, and PostgreSQL liveness probes tolerate about 60 seconds of failed checks before Kubernetes restarts a container. The worker probe requires a heartbeat younger than two minutes and allows three failed checks, so it restarts after about three minutes without a heartbeat. Readiness failures remove a pod from service but do not restart it.
 
+## PostgreSQL Backups and Restore Check
+
+The manifest creates a `postgres-backup` CronJob at 02:00 UTC and a separate 2Gi `postgres-backups` PVC. The Job reads `postgres-db`, `postgres-user`, and `postgres-password` from `booking-engine-db-secret`, and dumps the database named by `postgres-db` (currently `booking_engine`) to `/backups/bookingdb-<UTC timestamp>.dump`. It validates each custom-format dump with `pg_restore --list` before renaming the `.partial` file, then retains the newest seven completed dumps. Failed runs remove both the partial file and any final file created by that run.
+
+Run the CronJob on demand with the command printed by `deploy.sh`:
+
+```bash
+kubectl create job --from=cronjob/postgres-backup \
+  "postgres-backup-manual-$(date -u +%Y%m%dT%H%M%SZ)" -n booking-engine
+```
+
+To create a fresh dump, restore it into a uniquely named scratch database, compare the table list, EF migration history, and row counts with the live database, and drop the scratch database, run:
+
+```bash
+./scripts/restore-check.sh
+```
+
+Run the check during a quiet period so concurrent writes do not change the live row counts while the dump is being compared. The PVC uses the cluster's local storage and stays on the same machine; it protects against loss of the PostgreSQL data volume, not loss of the node or cluster. Copy backups to off-cluster storage before treating this as production disaster recovery. `undeploy.sh` keeps `postgres-backups` by default; deleting the namespace or that PVC deletes the dumps.
 
 ## Accessing the Application
 

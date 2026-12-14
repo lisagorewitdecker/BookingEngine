@@ -20,6 +20,7 @@
   const slotFieldset = document.getElementById("slot-fieldset");
   const slotLegend = document.getElementById("slot-legend");
   const slotEmpty = document.getElementById("slot-empty");
+  const dateInput = document.getElementById("booking-date");
   const submitButton = document.getElementById("submit-booking-btn");
   const emailInput = document.getElementById("customer-email");
   const banner = document.getElementById("form-error-banner");
@@ -70,6 +71,14 @@
     }).formatToParts(date);
     const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
     return `${values.year}-${values.month}-${values.day}`;
+  }
+
+  function updateDateBounds() {
+    const today = formatDateInTimeZone(new Date(), displayTimeZone);
+    const lastBookableDate = new Date(`${today}T12:00:00Z`);
+    lastBookableDate.setUTCDate(lastBookableDate.getUTCDate() + 90);
+    dateInput.min = today;
+    dateInput.max = lastBookableDate.toISOString().slice(0, 10);
   }
 
   function validatedTimeZone(value) {
@@ -449,11 +458,13 @@
       const oldSelection = preserveSelection ? getSelectedInput() : null;
       const selectedKey = oldSelection ? slotKey(oldSelection.value) : null;
       displayTimeZone = validatedTimeZone(result.timeZone);
+      updateDateBounds();
       if (!tenantDateInitialized) {
         tenantDateInitialized = true;
         const tenantDate = formatDateInTimeZone(new Date(), displayTimeZone);
         if (tenantDate !== requestedDate) {
           requestedDate = tenantDate;
+          dateInput.value = requestedDate;
           return loadSlots({ preserveSelection: false });
         }
       }
@@ -877,6 +888,8 @@
 
   function initialize() {
     document.getElementById("resource-description").textContent = resourceName || "Choose an available time and enter your confirmation email.";
+    dateInput.value = requestedDate;
+    updateDateBounds();
     updateDashboardLink();
     banner.addEventListener("focusin", ensureBannerVisible);
     slotGrid.addEventListener("focusin", event => {
@@ -885,6 +898,18 @@
       }
     });
     emailInput.addEventListener("input", () => clearFieldError("customerEmail"));
+    dateInput.addEventListener("change", () => {
+      if (!dateInput.value || dateInput.value === requestedDate) return;
+      requestedDate = dateInput.value;
+      tenantDateInitialized = true;
+      slotRecords.clear();
+      refreshSlotGrid(null);
+      slotEmpty.hidden = true;
+      slotLegend.textContent = `Select a time slot (${formatDateLabel(requestedDate)}, ${displayTimeZone})`;
+      clearFieldError("timeSlot");
+      hideBanner();
+      void loadSlots({ preserveSelection: false });
+    });
     form.addEventListener("change", event => {
       if (event.target instanceof HTMLInputElement && event.target.name === "timeSlot") {
         clearFieldError("timeSlot");

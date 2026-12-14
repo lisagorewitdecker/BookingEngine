@@ -108,9 +108,8 @@ public static class Extensions
 
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        // Mapped in every environment: the Kubernetes liveness/readiness probes and the Dockerfile HEALTHCHECK call
-        // /health while the deployment runs as Production. Only the "self" check is registered, so the response is
-        // a bare status word. See https://aka.ms/aspire/healthchecks before adding checks that reveal more.
+        // Readiness runs all checks; liveness runs only checks tagged "live".
+        // Register dependency checks with "ready" so failures do not restart the process.
 
         // All health checks must pass for app to be considered ready to accept traffic after starting
         app.MapHealthChecks(HealthEndpointPath);

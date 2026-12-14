@@ -2,9 +2,11 @@ using BookingEngine.Api.Common.Authentication;
 using BookingEngine.Api.Common.Authorization;
 using BookingEngine.Api.Common.DataProtection;
 using BookingEngine.Api.Common.Exceptions;
+using BookingEngine.Api.Common.Health;
 using BookingEngine.Api.Common.Http;
 using BookingEngine.Api.Common.Persistence;
 using BookingEngine.Api.Common.Persistence.Interceptors;
+using BookingEngine.Api.Common.RateLimiting;
 using BookingEngine.Api.Common.Tenancy;
 using BookingEngine.Api.Features.Admin;
 using BookingEngine.Api.Features.Dashboard;
@@ -52,6 +54,7 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
     };
 });
+builder.Services.AddBookingEngineRateLimiting();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi();
 var signalRBuilder = builder.Services.AddSignalR();
@@ -97,6 +100,8 @@ builder.Services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
 // Get connection string from Aspire
 var connectionString = builder.Configuration.GetConnectionString("bookingdb") 
     ?? throw new InvalidOperationException("Connection string 'bookingdb' not found");
+
+builder.Services.AddBookingEngineHealthChecks(connectionString, redisConnectionString);
 
 // Register a factory for consumers that need independent contexts outside request scopes.
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
@@ -179,6 +184,7 @@ app.UseStaticFiles();
 // Add Authentication & Authorization middleware before SignalR hub mapping
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.Logger.LogInformation("🏢 Registering TenantResolutionMiddleware...");
 app.UseMiddleware<TenantResolutionMiddleware>();

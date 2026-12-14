@@ -1,5 +1,6 @@
 using BookingEngine.Api.Common.Domain;
 using BookingEngine.Api.Common.Persistence;
+using BookingEngine.Api.Common.RateLimiting;
 using BookingEngine.Api.Common.Tenancy;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,9 @@ public static class GetAvailableSlotsEndpoint
     {
         app.MapGet("availability/slots", HandleAsync)
             .WithName("GetAvailableSlots")
-            .WithTags("Availability");
+            .WithTags("Availability")
+            .RequireRateLimiting(RateLimitingExtensions.SlotLookupPolicy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
     }

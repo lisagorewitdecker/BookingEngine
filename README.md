@@ -21,6 +21,14 @@ dotnet user-secrets set "Parameters:internal-broadcast-api-key" "<shared-secret>
 
 Aspire passes this secret to both the API and worker.
 
+The API encrypts its shared Data Protection key ring with an X.509 certificate supplied through the AppHost `dataprotection-certificate` parameter; without it, ASP.NET Core logs `No XML encryptor configured` and stores keys unencrypted. Generate a local certificate once and store it as an AppHost user secret before starting Aspire:
+
+```bash
+./scripts/generate-dataprotection-certificate.sh aspire
+```
+
+Keep the certificate stable and private; every API replica must use the same certificate to decrypt the shared key ring. See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for Kubernetes setup and certificate-rotation guidance.
+
 ```bash
 dotnet run --project src/BookingEngine.AppHost
 ```
@@ -34,7 +42,9 @@ dotnet run --project src/BookingEngine.AppHost
 | API health | <https://localhost:7046/health> | The HTTP listener at <http://localhost:5011/> redirects to HTTPS. |
 | Aspire dashboard | <https://localhost:17173/> | This is the current AppHost dashboard port; Aspire can assign another port in a different launch configuration. Use the `api` resource links for app pages, not this dashboard's URL paths. |
 
-The named links appear in the Aspire dashboard after the AppHost is restarted.
+The named links appear in the Aspire dashboard after the AppHost is restarted. The `api` resource intentionally has no bare **Booking page** link: `/booking/` without `tenantId` and `resourceId` reports "Live updates unavailable; booking configuration is incomplete", so open the booking page from a resource's **Open booking page** link in the tenant dashboard instead.
+
+The AppHost pins `YamlDotNet` 18.1.2 directly to override the vulnerable transitive version pulled in by Aspire's Kubernetes client ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)). Remove the pin once an Aspire update brings in a patched version; check with `dotnet list BookingEngine.slnx package --vulnerable --include-transitive`.
 
 The local PostgreSQL and Redis containers use Aspire's persistent lifetime, so they keep running after the AppHost stops. PostgreSQL stores its data in the named Docker volume `bookingengine-postgres-data`, so the `bookingdb` database survives container recreation. To reset local development data, find the Postgres container with `docker ps -a --filter volume=bookingengine-postgres-data`, remove it with `docker rm -f <postgres-container-id>`, then remove the volume with `docker volume rm bookingengine-postgres-data`.
 
@@ -135,6 +145,7 @@ Set these variables in the Railway service settings, using Railway's variable re
 | API | `Jwt__SigningKey`, `Jwt__Issuer`, `Jwt__Audience` | Production JWT validation settings; the signing key must be at least 32 bytes. |
 | API | `Database__ApplyMigrationsOnStartup=true` | Applies EF Core migrations at API startup; production does not seed development data. |
 | API | `Admin__ApiKey` | Optional until first-use provisioning; set a strong key (at least 32 bytes) before calling `/admin`. |
+| API | `DataProtection__CertificateBase64` | Base64 PKCS#12 certificate that encrypts the Data Protection key ring; generate one with `./scripts/generate-dataprotection-certificate.sh print` and use the same value on every API replica. Set `DataProtection__CertificatePassword` only if the PFX is password-protected. |
 
 The API and worker both need the database connection and the same internal broadcast key. The worker's base URL must point to the API's private Railway address and listening port; do not assume Aspire service discovery names work outside Aspire. The API can use in-process SignalR without Redis, but replicas need a shared backplane. See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for the full settings reference.
 

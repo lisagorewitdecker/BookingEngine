@@ -20,7 +20,7 @@ Checked against the local `docker-desktop` cluster on 2026-12-01 after the `prod
 Open gaps:
 
 - **Storage and backups**: PostgreSQL uses a 5Gi PVC. The manifest dumps the database named by `booking-engine-db-secret/postgres-db` (`booking_engine` in the current cluster) nightly at 02:00 UTC to a 2Gi `postgres-backups` PVC, retaining seven verified dumps. `./scripts/restore-check.sh` restores and compares a fresh dump. Both claims are on the same local storage, so this protects against a PostgreSQL volume failure but not a node or cluster loss; copy dumps off-cluster for production disaster recovery.
-- **Redis/Data Protection**: Redis has no password, and the Data Protection XML keys in `BookingEngine:DataProtection-Keys` are unencrypted at rest. This is acceptable only for the local cluster; use secured Redis and configure key encryption for a real deployment. Deleting the Redis PVC deletes the shared key ring.
+- **Redis/Data Protection**: Redis has no password. The API encrypts new Data Protection keys when `booking-engine-secrets/dataprotection-certificate` is provisioned; the Kubernetes reference is optional, so this protection is not active until that key is added and the API rolls out. Existing unencrypted key XML is still readable but is not retroactively encrypted. Deleting the Redis PVC deletes the shared key ring.
 - **Secrets**: `booking-engine-db-secret` is provisioned out of band; integrate it with an approved secret manager for real clusters.
 - **Ingress and TLS**: the local cluster has no ingress controller or cert-manager, so `booking-engine-ingress` has no address (use `kubectl port-forward`) and no certificate is issued. The API skips HTTPS redirection when it has no HTTPS port or HTTPS listener; configure redirects at a TLS-terminating ingress when one is added.
 - **Metrics**: metrics-server `v0.9.1` is installed locally with `--kubelet-insecure-tls` for Docker Desktop's kubelet certificates. The post-rollout HPA check reported `5%/70%` CPU and `17%/80%` memory targets at two replicas; this TLS workaround is local-only, and real clusters should use trusted kubelet certificates.
@@ -261,7 +261,7 @@ kubectl describe deployment/booking-engine -n booking-engine
   - Normal undeploy keeps the claim and data; deleting the namespace or PVC removes the claim
   - The local StorageClass uses reclaim policy `Delete`; configure backups and retention for real clusters
 
-- **Redis and Data Protection**: Both API replicas share the Redis key ring stored in the `BookingEngine:DataProtection-Keys` list; the 1Gi `redis-data-booking-engine-redis-0` PVC with AOF preserves it across Redis pod restarts. The key XML is unencrypted and Redis has no password, so this configuration is local-only.
+- **Redis and Data Protection**: Both API replicas share the Redis key ring stored in the `BookingEngine:DataProtection-Keys` list; the 1Gi `redis-data-booking-engine-redis-0` PVC with AOF preserves it across Redis pod restarts. Provision `booking-engine-secrets/dataprotection-certificate` for new key XML to be encrypted at rest; existing unencrypted XML is not rewritten. Redis has no password, so this Redis configuration remains local-only.
 
 - **Redis `SocketClosed`**: This SignalR backplane log indicates that Redis closed or interrupted its subscription connection (for example during a Redis restart or host stall). The backplane reconnects; after the Redis pod was recreated, its `BookingEngine` channels returned without restarting the API pods.
 

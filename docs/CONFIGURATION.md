@@ -77,6 +77,20 @@ The optional `booking-engine-secrets/admin-api-key` Secret key maps to `Admin:Ap
 
 Keep the key in an approved secret manager and use the bootstrap script over a loopback-only `kubectl port-forward`; `/admin` is blocked by the public Ingress. When rotating the key, update the Secret through the secret manager and restart the API Deployment so all replicas load the new value. The old key is rejected as soon as the new pods replace the old ones.
 
+### Data Protection Key Ring Certificate
+
+When `DataProtection:CertificateBase64` is configured, the API loads a base64-encoded PKCS#12 (`.pfx`) certificate containing a private key and uses it to encrypt Data Protection keys before they are stored in the shared Redis key ring. Configure `DataProtection__CertificateBase64` as a secret; `DataProtection__CertificatePassword` is optional for password-protected PFX files. In Kubernetes, these map to the optional `booking-engine-secrets/dataprotection-certificate` and `booking-engine-secrets/dataprotection-certificate-password` keys. The certificate must be identical across all API replicas. Without the certificate, the API retains the framework's default key protection behavior and Redis key XML is not encrypted at rest.
+
+For local Aspire runs, generate a self-signed development certificate and save it directly in AppHost user secrets:
+
+```bash
+./scripts/generate-dataprotection-certificate.sh aspire
+```
+
+For Kubernetes, use the script's `print` mode to produce a base64 PFX value for the out-of-band `booking-engine-secrets/dataprotection-certificate` key. The checked-in API manifest treats this key as optional for compatibility, but `deploy.sh` warns when it is absent. Provision it through an approved secret manager and never commit the generated certificate or its private key.
+
+Keep the certificate backed up and stable. Replacing it without retaining the old certificate makes key-ring entries encrypted with the old certificate unreadable, invalidating protected cookies and antiforgery tokens that rely on those keys. Do not simply replace the configured certificate while retaining the existing Redis key ring; coordinate rotation with a key-ring transition or allow old protected payloads to expire before removing the old key material.
+
 ### Rotating an Initialized Database Password
 
 PostgreSQL only uses `POSTGRES_PASSWORD` when initializing an empty data directory; changing the Kubernetes Secret alone does not change the stored role password. Generate a new password, update the PostgreSQL role, update the Secret, and restart both application Deployments:

@@ -61,7 +61,7 @@ var signalRBuilder = builder.Services.AddSignalR();
 var redisConnectionString = builder.Configuration.GetConnectionString("redis")
     ?? builder.Configuration.GetConnectionString("Redis")
     ?? builder.Configuration["Redis:ConnectionString"];
-builder.Services.AddBookingEngineDataProtection(redisConnectionString);
+builder.Services.AddBookingEngineDataProtection(builder.Configuration, redisConnectionString);
 
 if (!string.IsNullOrWhiteSpace(redisConnectionString))
 {

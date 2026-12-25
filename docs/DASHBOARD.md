@@ -5,7 +5,7 @@ The static dashboard is served at `/dashboard/` by the API. It uses the locally 
 ## Local addresses
 
 - Tenant dashboard: <https://localhost:7046/dashboard/>. The Aspire dashboard's `api` resource has a **Tenant dashboard** link.
-- Booking page: <https://localhost:7046/booking/>. The `api` resource has a **Booking page** link; open an active resource from the tenant dashboard to get a booking URL with its tenant and resource IDs.
+- Booking page: `https://localhost:7046/booking/?tenantId=<tenant-guid>&resourceId=<resource-guid>`. The page needs both IDs, so the Aspire `api` resource does not link to a bare `/booking/` URL; open an active resource's **Open booking page** link from the tenant dashboard to get a booking URL with its tenant and resource IDs.
 
 See the [README local URLs table](../README.md#local-urls) for the local API health and HTTP addresses, Aspire dashboard port, and a working booking URL for the current database volume.
 

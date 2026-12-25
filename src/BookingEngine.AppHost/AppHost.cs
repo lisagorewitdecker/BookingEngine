@@ -1,5 +1,6 @@
 var builder = DistributedApplication.CreateBuilder(args);
 var internalBroadcastKey = builder.AddParameter("internal-broadcast-api-key", secret: true);
+var dataProtectionCertificate = builder.AddParameter("dataprotection-certificate", secret: true);
 
 var postgresServer = builder.AddPostgres("postgres")
     .WithDataVolume("bookingengine-postgres-data")
@@ -21,13 +22,11 @@ var apiResource = builder.AddProject<Projects.BookingEngine_Api>("api")
         Url = "/dashboard/",
         DisplayText = "Tenant dashboard"
     })
-    .WithUrlForEndpoint("https", _ => new ResourceUrlAnnotation
-    {
-        Url = "/booking/",
-        DisplayText = "Booking page"
-    })
+    // The booking page needs tenantId and resourceId query parameters, so open it from a
+    // resource's "Open booking page" link in the tenant dashboard instead of a bare /booking/ URL.
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
     .WithEnvironment("InternalBroadcast__ApiKey", internalBroadcastKey)
+    .WithEnvironment("DataProtection__CertificateBase64", dataProtectionCertificate)
     .WithHttpHealthCheck("/health")
     .WaitFor(postgres)
     .WaitFor(redis);

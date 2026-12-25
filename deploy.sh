@@ -57,6 +57,12 @@ if ! ADMIN_SECRET_KEY_PRESENT="$(kubectl get secret booking-engine-secrets -n bo
     echo "⚠️ Optional Secret key booking-engine-secrets/admin-api-key is not set; /admin will return 401 until it is provisioned." >&2
 fi
 
+if ! DATA_PROTECTION_CERTIFICATE_PRESENT="$(kubectl get secret booking-engine-secrets -n booking-engine \
+    -o go-template='{{if index .data "dataprotection-certificate"}}present{{end}}' 2>/dev/null)" ||
+    [[ "${DATA_PROTECTION_CERTIFICATE_PRESENT:-}" != "present" ]]; then
+    echo "⚠️ Optional Secret key booking-engine-secrets/dataprotection-certificate is not set; Data Protection keys will not be encrypted at rest." >&2
+fi
+
 echo "🔐 Checking PostgreSQL Secret and storage configuration..."
 for DB_SECRET_KEY in connection-string postgres-user postgres-password postgres-db; do
     if ! DB_SECRET_KEY_PRESENT="$(kubectl get secret booking-engine-db-secret -n booking-engine \

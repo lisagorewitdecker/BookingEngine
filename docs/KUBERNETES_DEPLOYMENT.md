@@ -77,16 +77,19 @@ Provision the required shared application keys outside the repository before run
 
 ```bash
 kubectl create namespace booking-engine --dry-run=client -o yaml | kubectl apply -f -
+DATAPROTECTION_CERTIFICATE="$(./scripts/generate-dataprotection-certificate.sh print)"
 kubectl create secret generic booking-engine-secrets \
   --namespace=booking-engine \
   --from-literal=internal-broadcast-api-key='<strong-random-key>' \
   --from-literal=jwt-signing-key='<at-least-32-random-bytes>' \
   --from-literal=jwt-issuer='<your-issuer>' \
   --from-literal=jwt-audience='<your-audience>' \
-  --from-literal=admin-api-key='<optional-32+-byte-random-key>'
+  --from-literal=admin-api-key='<optional-32+-byte-random-key>' \
+  --from-literal=dataprotection-certificate="${DATAPROTECTION_CERTIFICATE}"
+unset DATAPROTECTION_CERTIFICATE
 ```
 
-Before running `deploy.sh`, provision both Secrets: `booking-engine-secrets` with the four required application keys and, if enabling `/admin`, `admin-api-key`; and `booking-engine-db-secret` with `connection-string`, `postgres-user`, `postgres-password`, and `postgres-db` (see the PostgreSQL Secret instructions below). The script checks the required keys before building or pushing images and warns, without failing, when the optional admin key is absent. Without it, every `/admin` request returns 401; a configured key under 32 bytes prevents API startup. Use your cluster's approved secret manager or external-secrets integration in shared and production environments rather than putting secret values in this file or a checked-in manifest.
+Before running `deploy.sh`, provision both Secrets: `booking-engine-secrets` with the four required application keys and, if enabling `/admin`, `admin-api-key`; and `booking-engine-db-secret` with `connection-string`, `postgres-user`, `postgres-password`, and `postgres-db` (see the PostgreSQL Secret instructions below). The Data Protection certificate is optional for compatibility, but without it Redis key XML is unencrypted at rest; the script warns when it is absent. The script also warns when the optional admin key is absent; without it, every `/admin` request returns 401, and a configured key under 32 bytes prevents API startup. Use your cluster's approved secret manager or external-secrets integration in shared and production environments rather than putting secret values in this file or a checked-in manifest.
 
 If the cluster still has the old `emptyDir` PostgreSQL StatefulSet, the script stops before building images because `volumeClaimTemplates` is immutable. Follow the one-time recreation instructions under Database Configuration; the old `emptyDir` data is lost when that StatefulSet is removed.
 
@@ -111,12 +114,15 @@ On local `docker-desktop`, the cluster pulls from the `localhost:5000` registry 
 
 ```bash
 kubectl create namespace booking-engine --dry-run=client -o yaml | kubectl apply -f -
+DATAPROTECTION_CERTIFICATE="$(./scripts/generate-dataprotection-certificate.sh print)"
 kubectl create secret generic booking-engine-secrets \
   --namespace=booking-engine \
   --from-literal=internal-broadcast-api-key='<strong-random-key>' \
   --from-literal=jwt-signing-key='<at-least-32-random-bytes>' \
   --from-literal=jwt-issuer='<your-issuer>' \
-  --from-literal=jwt-audience='<your-audience>'
+  --from-literal=jwt-audience='<your-audience>' \
+  --from-literal=dataprotection-certificate="${DATAPROTECTION_CERTIFICATE}"
+unset DATAPROTECTION_CERTIFICATE
 ```
 
 #### 2. Provision the PostgreSQL Secret
@@ -190,7 +196,7 @@ The local Redis instance has no authentication or high availability and is only 
 
 ### Data Protection Key Ring
 
-When a Redis connection string is configured, both API replicas use the `BookingEngine` Data Protection application name and store their XML key ring in the Redis list `BookingEngine:DataProtection-Keys`. The Redis AOF and PVC preserve the list across Redis pod recreation; deleting the PVC or namespace deletes the key ring. The key XML is not encrypted at rest, and this in-namespace Redis has no password, so this setup is for the local cluster only. Use secured Redis and configure an appropriate key-encryption certificate or equivalent key-management mechanism for a real deployment. The `No XML encryptor configured` warning can still appear when Data Protection creates a new key.
+When a Redis connection string is configured, both API replicas use the `BookingEngine` Data Protection application name and store their XML key ring in the Redis list `BookingEngine:DataProtection-Keys`. The Redis AOF and PVC preserve the list across Redis pod recreation; deleting the PVC or namespace deletes the key ring. The API reads the base64 PKCS#12 certificate from `DataProtection__CertificateBase64`, which the manifest maps from `booking-engine-secrets/dataprotection-certificate`; the Secret reference is optional so an existing cluster can still deploy, but without it the key XML is unencrypted and ASP.NET Core logs `No XML encryptor configured`. All API replicas must use the same certificate. Generate a development certificate with `./scripts/generate-dataprotection-certificate.sh print` and provision the output through an approved secret manager. Keep the private key backed up and stable: replacing it without a coordinated key-ring transition makes old encrypted keys unavailable and invalidates cookies and antiforgery tokens that use them. Redis itself also needs authentication and restricted network access outside local development.
 
 ### Health Endpoints and Probes
 
@@ -287,7 +293,7 @@ Checked against the local cluster on 2026-12-01 after the `prod-20261201-3` roll
 - **TLS**: cert-manager is not installed, so the `letsencrypt-staging` issuer named in the Ingress annotation does not exist and `booking-engine-tls` is never issued. `booking-engine.local` is a local-only hostname that a public issuer cannot validate; a real cluster needs a real hostname and issuer. The API only applies HTTPS redirection when an HTTPS port or HTTPS listener is configured; the local port-forward is HTTP, and a TLS-terminating ingress should handle external HTTP-to-HTTPS redirects.
 - **Autoscaling**: metrics-server `v0.9.1` is installed in this local cluster, so `booking-engine-hpa` receives CPU and memory metrics. The post-rollout check reported `5%/70%` CPU and `17%/80%` memory with two replicas. The local metrics-server uses `--kubelet-insecure-tls` because Docker Desktop's kubelet serving certificate is not trusted by the metrics-server; do not use that workaround on a production cluster.
 - **Database storage and backups**: the local PostgreSQL StatefulSet uses PVC `postgres-data-postgres-0`, and the 02:00 UTC `postgres-backup` CronJob writes verified dumps to the separate 2Gi `postgres-backups` PVC, retaining seven. The local StorageClass has reclaim policy `Delete`; normal undeploy retains both claims while namespace deletion removes them. Both volumes are on the same machine, so copy dumps off-cluster for protection against node loss.
-- **Redis and key ring**: Redis AOF data is on `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`); normal undeploy retains this claim. Data Protection keys are stored in the `BookingEngine:DataProtection-Keys` Redis list and are not encrypted at rest. Both the Redis instance and unencrypted key ring are local-development-only; there are no Redis backups.
+- **Redis and key ring**: Redis AOF data is on `redis-data-booking-engine-redis-0` (1Gi, `ReadWriteOnce`); normal undeploy retains this claim. Data Protection keys are stored in the `BookingEngine:DataProtection-Keys` Redis list. New keys are encrypted when `booking-engine-secrets/dataprotection-certificate` is provisioned; existing unencrypted key XML is not rewritten, and Redis itself has no password. The Redis instance remains local-development-only; there are no Redis backups.
 
 To install the same pinned metrics-server release on a local Docker Desktop cluster, use the upstream manifest and add the local-only kubelet TLS workaround:
 

@@ -258,6 +258,18 @@ spec:
             secretKeyRef:
               name: booking-engine-secrets
               key: internal-broadcast-api-key
+        - name: DataProtection__CertificateBase64
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: dataprotection-certificate
+              optional: true
+        - name: DataProtection__CertificatePassword
+          valueFrom:
+            secretKeyRef:
+              name: booking-engine-secrets
+              key: dataprotection-certificate-password
+              optional: true
         - name: Admin__ApiKey
           valueFrom:
             secretKeyRef:
